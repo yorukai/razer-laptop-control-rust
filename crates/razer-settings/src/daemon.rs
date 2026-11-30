@@ -1,0 +1,155 @@
+//! Typed client for the razer daemon socket.
+
+use crate::comms::{self, DaemonCommand, DaemonResponse};
+
+/// Fixed AC indexes used by the daemon protocol.
+pub const AC_BATTERY: usize = 0;
+pub const AC_PLUGGED: usize = 1;
+
+pub fn ac_index(plugged_in: bool) -> usize {
+    if plugged_in {
+        AC_PLUGGED
+    } else {
+        AC_BATTERY
+    }
+}
+
+fn send(command: DaemonCommand) -> Option<DaemonResponse> {
+    let socket = comms::try_bind().ok()?;
+    comms::send_to_daemon(command, socket)
+}
+
+pub fn is_running() -> bool {
+    comms::try_bind().is_ok()
+}
+
+pub fn device_name() -> Option<String> {
+    match send(DaemonCommand::GetDeviceName)? {
+        DaemonResponse::GetDeviceName { name } => Some(name),
+        _ => None,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PowerState {
+    pub mode: u8,
+    pub cpu: u8,
+    pub gpu: u8,
+}
+
+pub fn get_power(ac: usize) -> Option<PowerState> {
+    let mode = match send(DaemonCommand::GetPwrLevel { ac })? {
+        DaemonResponse::GetPwrLevel { pwr } => pwr,
+        _ => return None,
+    };
+    let cpu = match send(DaemonCommand::GetCPUBoost { ac })? {
+        DaemonResponse::GetCPUBoost { cpu } => cpu,
+        _ => return None,
+    };
+    let gpu = match send(DaemonCommand::GetGPUBoost { ac })? {
+        DaemonResponse::GetGPUBoost { gpu } => gpu,
+        _ => return None,
+    };
+    Some(PowerState { mode, cpu, gpu })
+}
+
+pub fn set_power(ac: usize, mode: u8, cpu: u8, gpu: u8) -> bool {
+    matches!(
+        send(DaemonCommand::SetPowerMode { ac, pwr: mode, cpu, gpu }),
+        Some(DaemonResponse::SetPowerMode { result: true })
+    )
+}
+
+pub fn get_fan_rpm(ac: usize) -> Option<i32> {
+    match send(DaemonCommand::GetFanSpeed { ac })? {
+        DaemonResponse::GetFanSpeed { rpm } => Some(rpm),
+        _ => None,
+    }
+}
+
+pub fn set_fan_rpm(ac: usize, rpm: i32) -> bool {
+    matches!(
+        send(DaemonCommand::SetFanSpeed { ac, rpm }),
+        Some(DaemonResponse::SetFanSpeed { result: true })
+    )
+}
+
+pub fn get_brightness(ac: usize) -> Option<u8> {
+    match send(DaemonCommand::GetBrightness { ac })? {
+        DaemonResponse::GetBrightness { result } => Some(result),
+        _ => None,
+    }
+}
+
+pub fn set_brightness(ac: usize, val: u8) -> bool {
+    matches!(
+        send(DaemonCommand::SetBrightness { ac, val }),
+        Some(DaemonResponse::SetBrightness { result: true })
+    )
+}
+
+pub fn get_logo(ac: usize) -> Option<u8> {
+    match send(DaemonCommand::GetLogoLedState { ac })? {
+        DaemonResponse::GetLogoLedState { logo_state } => Some(logo_state),
+        _ => None,
+    }
+}
+
+pub fn set_logo(ac: usize, logo_state: u8) -> bool {
+    matches!(
+        send(DaemonCommand::SetLogoLedState { ac, logo_state }),
+        Some(DaemonResponse::SetLogoLedState { result: true })
+    )
+}
+
+pub fn set_effect(name: &str, params: Vec<u8>) -> bool {
+    matches!(
+        send(DaemonCommand::SetEffect { name: name.into(), params }),
+        Some(DaemonResponse::SetEffect { result: true })
+    )
+}
+
+pub fn get_bho() -> Option<(bool, u8)> {
+    match send(DaemonCommand::GetBatteryHealthOptimizer())? {
+        DaemonResponse::GetBatteryHealthOptimizer { is_on, threshold } => Some((is_on, threshold)),
+        _ => None,
+    }
+}
+
+pub fn set_bho(is_on: bool, threshold: u8) -> bool {
+    matches!(
+        send(DaemonCommand::SetBatteryHealthOptimizer { is_on, threshold }),
+        Some(DaemonResponse::SetBatteryHealthOptimizer { result: true })
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CoolingPadState {
+    pub present: bool,
+    pub fan_rpm: i32,
+    pub effect: String,
+    pub effect_params: Vec<u8>,
+}
+
+pub fn get_cooling_pad() -> Option<CoolingPadState> {
+    match send(DaemonCommand::GetCoolingPadState)? {
+        DaemonResponse::GetCoolingPadState { present, fan_rpm, effect, effect_params } => {
+            Some(CoolingPadState { present, fan_rpm, effect, effect_params })
+        }
+        _ => None,
+    }
+}
+
+pub fn set_cooling_pad_fan(rpm: i32) -> bool {
+    matches!(
+        send(DaemonCommand::SetCoolingPadFanSpeed { rpm }),
+        Some(DaemonResponse::SetCoolingPadFanSpeed { result: true })
+    )
+}
+
+pub fn set_cooling_pad_effect(name: &str, params: Vec<u8>) -> bool {
+    matches!(
+        send(DaemonCommand::SetCoolingPadEffect { name: name.into(), params }),
+        Some(DaemonResponse::SetCoolingPadEffect { result: true })
+    )
+}

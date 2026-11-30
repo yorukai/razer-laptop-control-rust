@@ -1,0 +1,19 @@
+[package]
+name = "razer-settings"
+version = "1.0.0"
+edition = "2021"
+description = "Razer Synapse-style settings app for Razer Laptop Control, built with FerroUI"
+
+[[bin]]
+name = "razer-settings"
+path = "src/main.rs"
+
+[dependencies]
+service = { path = "../../razer_control_gui" }
+ferroui-base = "=0.5.0"
+ferroui-controls = "=0.5.0"
+ferroui-view = { version = "=0.5.0", features = ["desktop"] }
+ferroui-themes-fluent = "=0.5.0"
+serde = { workspace = true }
+serde_json = "1.0"
+bincode = { workspace = true }
