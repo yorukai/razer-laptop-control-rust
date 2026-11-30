@@ -1,4 +1,4 @@
-//! The Synapse-style window: splash, loading screen, top tabs, profile row and pages.
+//! The Synapse-style window: splash screen, top tabs, profile row and pages.
 
 pub mod colorpicker;
 pub mod fan;
@@ -27,8 +27,7 @@ use crate::settings::AppSettings;
 use theme::*;
 use widgets::*;
 
-const SPLASH_SECS: f64 = 1.8;
-const LOADING_SECS: f64 = 1.4;
+const SPLASH_SECS: f64 = 3.0;
 
 /// What the connected laptop supports.
 #[derive(Clone, Debug)]
@@ -192,7 +191,6 @@ pub fn current_ctx() -> Option<Ctx> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Splash,
-    Loading,
     Main,
 }
 
@@ -238,12 +236,9 @@ fn Shell(state: AppState) -> Element {
         DispatcherTimer::run(
             move || {
                 let elapsed = started.elapsed().as_secs_f64();
-                if elapsed >= SPLASH_SECS + LOADING_SECS {
+                if elapsed >= SPLASH_SECS {
                     phase.set(Phase::Main);
                     return false;
-                }
-                if elapsed >= SPLASH_SECS {
-                    phase.set_if_changed(Phase::Loading);
                 }
                 tick.set(elapsed);
                 true
@@ -266,7 +261,6 @@ fn Shell(state: AppState) -> Element {
 
     let content = match phase.get() {
         Phase::Splash => rsx! { Splash {} },
-        Phase::Loading => rsx! { Loading {} },
         Phase::Main => rsx! { MainWindow {} },
     };
     let accent_key = hex(ctx.settings.get().accent);
@@ -298,31 +292,17 @@ fn dots(t: f64, base: f64) -> Element {
 #[component(rerender)]
 fn Splash() -> Element {
     let tick = use_context::<Signal<f64>>().expect("tick").get();
+    let progress = (tick / SPLASH_SECS).clamp(0.0, 1.0);
     rsx! {
         Grid { row_definitions: "*,Auto", background: accent(),
-            TextBlock { text: "RAZER", font_size: 76.0, font_weight: FontWeight::Bold, letter_spacing: 14.0, foreground: "#0B0B0B",
-                horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center }
-            Border { Grid.row: 1, margin: (0.0, 0.0, 0.0, 48.0), {dots(tick, 18.0)} }
-        }
-    }
-}
-
-#[component(rerender)]
-fn Loading() -> Element {
-    let tick = use_context::<Signal<f64>>().expect("tick").get();
-    let progress = ((tick - SPLASH_SECS) / LOADING_SECS).clamp(0.0, 1.0);
-    let text = format!("Starting{}", ".".repeat(((tick * 3.0) as usize) % 4));
-    rsx! {
-        Grid { row_definitions: "*,Auto,*", background: "#101010",
-            StackPanel { Grid.row: 1, spacing: 18.0, horizontal_alignment: HorizontalAlignment::Center,
-                StackPanel { orientation: Orientation::Horizontal, spacing: 14.0, horizontal_alignment: HorizontalAlignment::Center,
-                    Border { width: 54.0, height: 54.0, corner_radius: 27.0, background: accent(),
-                        TextBlock { text: "R", font_size: 30.0, font_weight: FontWeight::Bold, foreground: "#0B0B0B", horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center } }
-                    TextBlock { text: "RAZER SYNAPSE", font_size: 28.0, letter_spacing: 3.0, foreground: TEXT, vertical_alignment: VerticalAlignment::Center }
-                }
-                TextBlock { text: text, font_size: 18.0, foreground: TEXT, horizontal_alignment: HorizontalAlignment::Center, width: 110.0 }
-                Border { width: 500.0, height: 4.0, background: accent_dark(), horizontal_alignment: HorizontalAlignment::Center,
-                    Border { width: 500.0 * progress, horizontal_alignment: HorizontalAlignment::Left, background: accent() }
+            StackPanel { orientation: Orientation::Horizontal, horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center,
+                TextBlock { text: "Blade", font_size: 76.0, font_weight: FontWeight::Bold, foreground: "#FFFFFF" }
+                TextBlock { text: "Control", font_size: 76.0, font_weight: FontWeight::Bold, foreground: "#0B0B0B" }
+            }
+            StackPanel { Grid.row: 1, spacing: 28.0, margin: (0.0, 0.0, 0.0, 48.0),
+                {dots(tick, 18.0)}
+                Border { width: 420.0, height: 4.0, background: accent_dark(), horizontal_alignment: HorizontalAlignment::Center,
+                    Border { width: 420.0 * progress, horizontal_alignment: HorizontalAlignment::Left, background: "#0B0B0B" }
                 }
             }
         }
@@ -369,7 +349,10 @@ fn TopBar() -> Element {
     rsx! {
         Border { background: TOP_BAR, height: 52.0,
             StackPanel { orientation: Orientation::Horizontal, margin: (12.0, 0.0, 0.0, 0.0),
-                TextBlock { text: "RAZER", font_size: 20.0, font_weight: FontWeight::Bold, foreground: accent(), vertical_alignment: VerticalAlignment::Center, margin: (0.0, 0.0, 20.0, 0.0) }
+                StackPanel { orientation: Orientation::Horizontal, vertical_alignment: VerticalAlignment::Center, margin: (0.0, 0.0, 20.0, 0.0),
+                    TextBlock { text: "Blade", font_size: 20.0, font_weight: FontWeight::Bold, foreground: TEXT }
+                    TextBlock { text: "Control", font_size: 20.0, font_weight: FontWeight::Bold, foreground: accent() }
+                }
                 {top_tab(device_label, icons::laptop(), page.is_system(), Page::Performance)}
                 if pad_present { {top_tab("LAPTOP COOLING PAD".to_string(), icons::plug(), page == Page::CoolingPad, Page::CoolingPad)} }
                 {top_tab("SETTINGS".to_string(), icons::gear(), page.is_settings(), Page::SettingsApp)}

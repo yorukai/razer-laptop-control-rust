@@ -291,7 +291,7 @@ fn SettingsApp() -> Element {
             Card { width: WIDTH,
                 {section_title("Auto-Launch")}
                 Border { margin: (0.0, 12.0, 0.0, 0.0),
-                    {checkbox("Start Razer Settings when I log in", None, autostart.get(), move |on| {
+                    {checkbox("Start BladeControl when I log in", None, autostart.get(), move |on| {
                         if settings::set_autostart(on).is_ok() { autostart.set(on); }
                     })}
                 }
@@ -343,7 +343,7 @@ fn SettingsGeneral() -> Element {
             Card { width: WIDTH,
                 {section_title("About")}
                 StackPanel { spacing: 8.0, margin: (0.0, 16.0, 0.0, 0.0),
-                    TextBlock { text: "RAZER LAPTOP CONTROL", font_size: 20.0, foreground: TEXT }
+                    TextBlock { text: "BLADECONTROL", font_size: 20.0, foreground: TEXT }
                     {dim_text(format!("Version {}", env!("CARGO_PKG_VERSION")), 14.0)}
                     {dim_text("Profiles are stored in ~/.local/share/razercontrol/profiles.json. Apply one without the window with: razer-settings --apply <name>", 14.0)}
                     Border { background: TRANSPARENT, cursor: hand(), horizontal_alignment: HorizontalAlignment::Left,

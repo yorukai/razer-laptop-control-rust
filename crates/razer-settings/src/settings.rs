@@ -71,5 +71,5 @@ pub fn set_autostart(enabled: bool) -> io::Result<()> {
         fs::create_dir_all(dir)?;
     }
     let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "razer-settings".into());
-    fs::write(path, format!("[Desktop Entry]\nType=Application\nName=Razer Laptop Control\nExec={exe} --minimized\nTerminal=false\n"))
+    fs::write(path, format!("[Desktop Entry]\nType=Application\nName=BladeControl\nExec={exe} --minimized\nTerminal=false\n"))
 }

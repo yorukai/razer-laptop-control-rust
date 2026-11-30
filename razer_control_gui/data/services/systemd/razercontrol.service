@@ -1,5 +1,5 @@
 [Unit]
-Description=Razer laptop control daemon
+Description=BladeControl daemon
 
 [Service]
 Type=simple

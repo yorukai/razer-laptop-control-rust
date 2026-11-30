@@ -47,7 +47,7 @@ pub fn install(window: &Ref<Window>) {
     if let Ok(icon) = WindowIcon::from_stream(&mut &ICON[..]) {
         tray.set_icon(Some(icon));
     }
-    tray.set_tool_tip_text(Some("Razer Laptop Control".into()));
+    tray.set_tool_tip_text(Some("BladeControl".into()));
 
     let show = {
         let window = window.clone();
@@ -60,7 +60,7 @@ pub fn install(window: &Ref<Window>) {
     tray.clicked(move |_| on_click()).detach();
 
     let menu = NativeMenu::new();
-    let open = NativeMenuItem::with_header("Open Razer Laptop Control");
+    let open = NativeMenuItem::with_header("Open BladeControl");
     open.click(move |_| show()).detach();
     menu.add(open);
     menu.add(NativeMenuItemSeparator::new());

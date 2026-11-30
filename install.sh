@@ -42,6 +42,8 @@ install() {
             # files on the system
             cp razer_control_gui/data/gui/razer-settings.desktop /usr/share/applications/
         fi
+        mkdir -p /usr/share/icons/hicolor/scalable/apps
+        cp assets/logo.svg /usr/share/icons/hicolor/scalable/apps/bladecontrol.svg
         cp target/release/daemon /usr/share/razercontrol/
         cp razer_control_gui/data/devices/laptops.json /usr/share/razercontrol/
         cp razer_control_gui/data/udev/99-hidraw-permissions.rules /etc/udev/rules.d/
@@ -83,6 +85,7 @@ uninstall() {
         rm -f /usr/bin/razer-cli
         rm -f /usr/bin/razer-settings
         rm -f /usr/share/applications/razer-settings.desktop
+        rm -f /usr/share/icons/hicolor/scalable/apps/bladecontrol.svg
         rm -f /usr/share/razercontrol/daemon
         rm -f /usr/share/razercontrol/laptops.json
         rm -f /etc/udev/rules.d/99-hidraw-permissions.rules

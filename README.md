@@ -1,10 +1,8 @@
 <div align="center">
 
-# 🐍 Razer Laptop Control
+<img src="assets/banner.svg" alt="BladeControl - Control, Optimize, Customize" width="100%">
 
 **A Razer Synapse-style control centre for Razer laptops on Linux.**
-
-Performance modes · Fan control · Keyboard lighting · Battery health · Cooling pad · Profiles
 
 ![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-FerroUI-44d62c)
@@ -19,26 +17,47 @@ Performance modes · Fan control · Keyboard lighting · Battery health · Cooli
 > This is an unofficial, community project and is not affiliated with Razer.
 > It talks to your hardware directly. Use it at your own risk.
 
-## ✨ Features
+## Features
 
-| | |
+| Area | What you get |
 | --- | --- |
-| ⚡ **Performance** | Balanced, Silent, Custom (CPU/GPU levels) and **HyperBoost** (power mode 7, on AC with a cooling pad) |
-| 🌀 **Fans** | Auto or manual RPM per power state; each cooling pad preset (Low / Medium / High) remembers its own speed |
-| 📈 **Smart Fan Curve** | Drag-and-drop curve editor for the Razer Laptop Cooling Pad with RPM / % toggle |
-| 💡 **Lighting** | Brightness, logo mode, static / breathing / spectrum effects, preset and custom colours |
-| 🔋 **Battery Health Optimizer** | Fixed charge-limit steps (50 – 80 %) with a 100 % option |
-| 👤 **Profiles** | Any number of named profiles; power, fan, lighting, battery and pad settings are all part of a profile |
-| 🎨 **Theming** | Pick your own primary colour instead of Razer green |
-| 🧰 **System tray** | Closes to the tray; switch performance mode and profile from the tray menu |
-| 🚀 **Auto-launch** | Optionally starts minimised in the tray on login |
-| ⌨️ **CLI** | `razer-cli` for scripting and compositor key bindings |
+| Performance | Balanced, Silent, Custom (CPU/GPU levels) and HyperBoost (power mode 7, on AC with a cooling pad) |
+| Fans | Auto or manual RPM per power state; each cooling pad preset (Low / Medium / High) remembers its own speed |
+| Smart Fan Curve | Drag-and-drop curve editor for the Razer Laptop Cooling Pad with an RPM / % toggle |
+| Lighting | Brightness, logo mode, static / breathing / spectrum effects, preset and custom colours |
+| Battery Health Optimizer | Fixed charge-limit steps (50 - 80 %) |
+| Profiles | Any number of named profiles; power, fan, lighting, battery and pad settings are all part of a profile |
+| Theming | Choose your own primary colour instead of Razer green |
+| System tray | Closes to the tray; switch performance mode and profile from the tray menu |
+| Auto-launch | Optionally starts minimised in the tray on login |
+| CLI | `razer-cli` for scripting and compositor key bindings |
 
 The interface is written in Rust with [FerroUI](https://github.com/wieslawsoltes/FerroUI)
 (Skia rendering, no icon font, all icons are vector paths) and includes an
 animated splash screen.
 
-## 📦 Installation
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/performance.png" alt="Performance modes and fan speed"></td>
+    <td><img src="docs/screenshots/lighting.png" alt="System and keyboard lighting"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Performance modes and fan speed</sub></td>
+    <td align="center"><sub>System and keyboard lighting</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/cooling-pad.png" alt="Cooling pad smart fan curve"></td>
+    <td><img src="docs/screenshots/battery.png" alt="Battery health optimizer"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Cooling pad smart fan curve</sub></td>
+    <td align="center"><sub>Battery health optimizer</sub></td>
+  </tr>
+</table>
+
+## Installation
 
 ### From a release
 
@@ -54,6 +73,7 @@ sudo install -Dm755 daemon /usr/share/razercontrol/daemon
 sudo install -Dm644 laptops.json /usr/share/razercontrol/laptops.json
 sudo install -Dm644 99-hidraw-permissions.rules /etc/udev/rules.d/99-hidraw-permissions.rules
 sudo install -Dm644 razercontrol.service /etc/systemd/user/razercontrol.service
+sudo install -Dm644 logo.svg /usr/share/icons/hicolor/scalable/apps/bladecontrol.svg
 sudo install -Dm644 razer-settings.desktop /usr/share/applications/razer-settings.desktop
 
 sudo udevadm control --reload-rules
@@ -84,9 +104,9 @@ cd razer-laptop-control-rust
 > your network, download the matching `skia-binaries` archive manually and set
 > `SKIA_BINARIES_URL=file:///path/to/archive.tar.gz`.
 
-## 🕹️ Usage
+## Usage
 
-Start **Razer Settings** from your application menu, or run `razer-settings`.
+Start **BladeControl** from your application menu, or run `razer-settings`.
 
 ```sh
 razer-settings --minimized        # start hidden in the tray
@@ -110,7 +130,7 @@ razer-cli --help
 > Hardware `Fn` hotkeys are not reported to applications on Linux. Bind keys in
 > your desktop environment or compositor to `razer-cli` commands instead.
 
-## 🖥️ Supported models
+## Supported models
 
 Support is community-driven; each model was at least partially tested by the
 contributor who added it, so features may vary between devices.
@@ -163,7 +183,7 @@ Open an issue with the output of `razer-cli device-info`. Be prepared to
 provide details about your device (fan limits, available features) and to help
 test changes.
 
-## 🩺 Troubleshooting
+## Troubleshooting
 
 Please include the following when reporting a problem:
 
@@ -171,10 +191,12 @@ Please include the following when reporting a problem:
 - `razer-cli device-info`
 - `systemctl --user status razercontrol`
 
-## 🏗️ Project layout
+## Project layout
 
 | Path | Description |
 | --- | --- |
+| `assets` | Logo and banner (SVG) |
+| `docs/screenshots` | Screenshots used in this README |
 | `crates/razer-settings` | FerroUI settings app, profiles and tray |
 | `razer_control_gui` | Daemon (`daemon`) and CLI (`razer-cli`) |
 | `crates/razer-laptop` | Low-level HID access to the devices |
@@ -182,6 +204,6 @@ Please include the following when reporting a problem:
 Debug helper: `RAZER_SETTINGS_PAGE=fan|lighting|battery|pad|settings|general`
 opens the GUI on a given page.
 
-## 📄 License
+## License
 
 GPL-2.0, see [LICENSE](LICENSE).

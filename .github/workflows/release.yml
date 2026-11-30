@@ -36,7 +36,7 @@ jobs:
              razer_control_gui/data/udev/99-hidraw-permissions.rules \
              razer_control_gui/data/services/systemd/razercontrol.service \
              razer_control_gui/data/gui/razer-settings.desktop \
-             LICENSE "$name/"
+             assets/logo.svg LICENSE "$name/"
           tar -czf "$name.tar.gz" "$name"
           sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
       - uses: actions/upload-artifact@v4

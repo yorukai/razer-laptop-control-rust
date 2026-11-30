@@ -2,7 +2,7 @@
 name = "razer-settings"
 version = "1.0.0"
 edition = "2021"
-description = "Razer Synapse-style settings app for Razer Laptop Control, built with FerroUI"
+description = "BladeControl, a Razer Synapse-style settings app, built with FerroUI"
 
 [[bin]]
 name = "razer-settings"

@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Razer Settings
+Name=BladeControl
 Comment=Manage settings from your Razer laptop
+Icon=bladecontrol
 Exec=/usr/bin/razer-settings
 Terminal=false

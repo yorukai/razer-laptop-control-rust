@@ -27,7 +27,7 @@ fn main() {
         ui::theme::app_theme,
         move || {
             window()
-                .title("Razer Laptop Control")
+                .title("BladeControl")
                 .width(1100.0)
                 .height(860.0)
                 .child(IntoElement::into_element(ui::app(state)))
