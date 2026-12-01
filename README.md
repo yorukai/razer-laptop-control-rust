@@ -61,11 +61,15 @@ animated splash screen.
 
 ### Arch Linux (AUR)
 
-A package built from the release archives is available as
-[`razer-blade-control-bin`](https://aur.archlinux.org/packages/razer-blade-control-bin):
+Two packages are available:
+
+- [`razer-blade-control-bin`](https://aur.archlinux.org/packages/razer-blade-control-bin): installs the prebuilt release archive.
+- [`razer-blade-control-git`](https://aur.archlinux.org/packages/razer-blade-control-git): builds the latest `master` from source.
 
 ```sh
 yay -S razer-blade-control-bin
+# or
+yay -S razer-blade-control-git
 ```
 
 ### From a release
