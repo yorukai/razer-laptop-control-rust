@@ -140,7 +140,9 @@ impl Ctx {
             ok = push(profile);
             let _ = store.save();
         });
-        self.daemon_ok.set(ok && daemon::is_running());
+        let _ = ok;
+        self.daemon_ok.set(daemon::is_running());
+        crate::tray::refresh();
     }
 
     /// Switches profile and writes all of its settings to the daemon.
@@ -152,12 +154,14 @@ impl Ctx {
             }
         });
         let profile = self.store.get_untracked().active_profile().clone();
-        let ok = profile.apply_all(self.device.has_battery_optimizer, self.pad.get_untracked().present);
-        self.daemon_ok.set(ok);
+        profile.apply_all(self.device.has_battery_optimizer, self.pad.get_untracked().present);
+        self.daemon_ok.set(daemon::is_running());
+        crate::tray::refresh();
     }
 
     /// Runs every two seconds: polls the cooling pad and drives its smart fan curve.
     fn poll(&self, last_rpm: &Cell<i32>) {
+        self.daemon_ok.set_if_changed(daemon::is_running());
         if let Some(pad) = daemon::get_cooling_pad() {
             self.pad.set_if_changed(pad);
         }
@@ -309,16 +313,32 @@ fn Splash() -> Element {
     }
 }
 
+/// A warning strip at the bottom of the window, shown only while the daemon is unreachable.
+#[component(rerender)]
+fn DaemonBar() -> Element {
+    let ctx = use_context::<Ctx>().expect("context");
+    if ctx.daemon_ok.get() {
+        return rsx! { Border {} };
+    }
+    rsx! {
+        Border { background: WARNING, padding: (16.0, 9.0),
+            TextBlock { text: "Daemon not running. Changes are saved but not applied. Start it with: systemctl --user start razercontrol",
+                font_size: 13.0, foreground: "#0B0B0B", horizontal_alignment: HorizontalAlignment::Center }
+        }
+    }
+}
+
 #[component(rerender)]
 fn MainWindow() -> Element {
     rsx! {
-        Grid { row_definitions: "Auto,Auto,Auto,*", background: BACKGROUND,
+        Grid { row_definitions: "Auto,Auto,Auto,*,Auto", background: BACKGROUND,
             TopBar {}
             Border { Grid.row: 1, TitleBar {} }
             Border { Grid.row: 2, ProfileBar {} }
             ScrollViewer { Grid.row: 3,
                 Border { padding: (24.0, 24.0, 24.0, 8.0), pages::PageHost {} }
             }
+            Border { Grid.row: 4, DaemonBar {} }
         }
     }
 }
@@ -364,15 +384,10 @@ fn TopBar() -> Element {
 #[component(rerender)]
 fn TitleBar() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
-    let (text, color) = if ctx.daemon_ok.get() { ("Daemon connected", accent()) } else { ("Daemon not running", WARNING) };
     rsx! {
         Border { background: NAV_BAR, padding: (16.0, 8.0),
             Grid { column_definitions: "*,Auto,*",
                 TextBlock { Grid.column: 1, text: ctx.device.name.to_uppercase(), font_size: 17.0, letter_spacing: 2.0, foreground: TEXT }
-                StackPanel { Grid.column: 2, orientation: Orientation::Horizontal, spacing: 8.0, horizontal_alignment: HorizontalAlignment::Right, vertical_alignment: VerticalAlignment::Center,
-                    Border { width: 10.0, height: 10.0, corner_radius: 5.0, background: color, vertical_alignment: VerticalAlignment::Center }
-                    TextBlock { text: text, foreground: TEXT_DIM, font_size: 13.0 }
-                }
             }
         }
     }

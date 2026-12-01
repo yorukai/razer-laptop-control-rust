@@ -24,6 +24,18 @@ const MODES: [(&str, u8); 5] = [
     ("HyperBoost", POWER_MODE_HYPERBOOST),
 ];
 
+thread_local! {
+    static REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+}
+
+/// Re-syncs the tray menu with the app state; called after every change made in the window.
+pub fn refresh() {
+    let f = REFRESH.with(|r| r.borrow().clone());
+    if let Some(f) = f {
+        f();
+    }
+}
+
 type Refreshers = Rc<RefCell<Vec<Box<dyn Fn()>>>>;
 
 pub fn install(window: &Ref<Window>) {
@@ -78,7 +90,7 @@ pub fn install(window: &Ref<Window>) {
         let again = refresh_all.clone();
         item.click(move |_| {
             if let Some(ctx) = ui::current_ctx() {
-                let plugged = ctx.plugged.get_untracked();
+                let plugged = crate::sensors::ac_online().unwrap_or(true);
                 ctx.edit(|p| p.power_mut(plugged).mode = mode, |p| p.apply_power(plugged));
             }
             again();
@@ -87,7 +99,7 @@ pub fn install(window: &Ref<Window>) {
         let handle = item.clone();
         refreshers.borrow_mut().push(Box::new(move || {
             let Some(ctx) = ui::current_ctx() else { return };
-            let plugged = ctx.plugged.get_untracked();
+            let plugged = crate::sensors::ac_online().unwrap_or(true);
             let current = ctx.store.get_untracked().active_profile().power(plugged).mode;
             handle.set_is_checked(current == mode);
             if mode == POWER_MODE_HYPERBOOST {
@@ -134,6 +146,7 @@ pub fn install(window: &Ref<Window>) {
     menu.needs_update(move |_| on_update()).detach();
     let on_open = refresh_all.clone();
     menu.opening(move |_| on_open()).detach();
+    REFRESH.with(|r| *r.borrow_mut() = Some(refresh_all.clone()));
     refresh_all();
     tray.set_menu(Some(menu));
 
