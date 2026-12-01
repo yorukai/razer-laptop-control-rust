@@ -195,6 +195,8 @@ pub fn ColorField(target: ColorTarget) -> Element {
                     {flat_button("Cancel", false, true, move || creating.set(false))}
                     {flat_button("Save", true, true, move || {
                         let picked = parse_hex(&hex_draft.get_untracked()).unwrap_or(rgb);
+                        // Close first: the updates below rebuild the page and dispose this component's signals.
+                        creating.set(false);
                         save_ctx.settings.update(|s| {
                             s.custom_colors.retain(|c| *c != picked);
                             s.custom_colors.insert(0, picked);
@@ -202,7 +204,6 @@ pub fn ColorField(target: ColorTarget) -> Element {
                             let _ = s.save();
                         });
                         target.set(&save_ctx, picked);
-                        creating.set(false);
                     })}
                 }
             }
