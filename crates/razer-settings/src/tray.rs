@@ -11,7 +11,7 @@ use ferroui_controls::{
     Application, MenuItemToggleType, NativeMenu, NativeMenuItem, NativeMenuItemSeparator, TrayIcon, TrayIcons, Window, WindowIcon,
 };
 
-use crate::profiles::{POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST};
+use crate::profiles::{CoolingPadSettings, CurvePreset, FanPreset, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST};
 use crate::ui;
 
 const ICON: &[u8] = include_bytes!("../assets/tray.png");
@@ -111,6 +111,77 @@ pub fn install(window: &Ref<Window>) {
     let modes = NativeMenuItem::with_header("Performance Mode");
     modes.set_menu(Some(mode_menu));
     menu.add(modes);
+
+    let pad_menu = NativeMenu::new();
+    let pad_item = |label: &str, radio: bool, edit: Rc<dyn Fn(&mut CoolingPadSettings)>, checked: Rc<dyn Fn(&CoolingPadSettings) -> bool>| {
+        let item = NativeMenuItem::with_header(label);
+        item.set_toggle_type(if radio { MenuItemToggleType::Radio } else { MenuItemToggleType::CheckBox });
+        let again = refresh_all.clone();
+        item.click(move |_| {
+            if let Some(ctx) = ui::current_ctx() {
+                ctx.edit(|p| edit(&mut p.cooling_pad), |p| p.apply_cooling_pad());
+            }
+            again();
+        })
+        .detach();
+        let handle = item.clone();
+        refreshers.borrow_mut().push(Box::new(move || {
+            let Some(ctx) = ui::current_ctx() else { return };
+            handle.set_is_checked(checked(&ctx.store.get_untracked().active_profile().cooling_pad));
+        }));
+        item
+    };
+
+    pad_menu.add(pad_item(
+        "Fan Control",
+        false,
+        Rc::new(|pad| pad.fan_enabled = !pad.fan_enabled),
+        Rc::new(|pad| pad.fan_enabled),
+    ));
+    pad_menu.add(NativeMenuItemSeparator::new());
+    for preset in FanPreset::ALL {
+        pad_menu.add(pad_item(
+            preset.label(),
+            true,
+            Rc::new(move |pad| {
+                pad.fan_enabled = true;
+                pad.fan_curve = false;
+                pad.fan_preset = preset;
+                pad.fan_rpm = pad.fan_rpms[preset.index()].clamp(preset.range().0, preset.range().1);
+            }),
+            Rc::new(move |pad| !pad.fan_curve && pad.fan_preset == preset),
+        ));
+    }
+    pad_menu.add(NativeMenuItemSeparator::new());
+    pad_menu.add(pad_item(
+        "Smart Fan Curve",
+        false,
+        Rc::new(|pad| {
+            pad.fan_enabled = true;
+            pad.fan_curve = !pad.fan_curve;
+        }),
+        Rc::new(|pad| pad.fan_curve),
+    ));
+    for preset in CurvePreset::ALL {
+        pad_menu.add(pad_item(
+            &format!("    {}", preset.label()),
+            true,
+            Rc::new(move |pad| {
+                pad.fan_enabled = true;
+                pad.fan_curve = true;
+                pad.curve_preset = preset;
+            }),
+            Rc::new(move |pad| pad.fan_curve && pad.curve_preset == preset),
+        ));
+    }
+    let pad = NativeMenuItem::with_header("Cooling Pad Fan");
+    pad.set_menu(Some(pad_menu));
+    let pad_handle = pad.clone();
+    refreshers.borrow_mut().push(Box::new(move || {
+        let Some(ctx) = ui::current_ctx() else { return };
+        pad_handle.set_is_visible(ctx.pad.get_untracked().present);
+    }));
+    menu.add(pad);
 
     let profile_menu = NativeMenu::new();
     let profiles = NativeMenuItem::with_header("Profile");
