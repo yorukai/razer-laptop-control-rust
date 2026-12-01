@@ -661,7 +661,8 @@ impl CoolingPad {
     const STATUS_OK: u8 = 0x02;
     const MIN_FAN_RPM: i32 = 500;
     const MAX_FAN_RPM: i32 = 3200;
-    const FAN_RANGE: i32 = Self::MAX_FAN_RPM - Self::MIN_FAN_RPM;
+    // The pad takes the speed in units of 50 rpm and rejects anything above 64.
+    const FAN_UNIT_RPM: i32 = 50;
     const CMD_CLASS_FAN: u8 = 0x0D;
     const CMD_CLASS_LED: u8 = 0x0F;
     const CMD_ID_SET_FAN_SPEED: u8 = 0x01;
@@ -771,13 +772,12 @@ impl CoolingPad {
         )
     }
 
-    fn rpm_to_percent(rpm: i32) -> u8 {
-        let percent = ((rpm - Self::MIN_FAN_RPM) as f64 / Self::FAN_RANGE as f64) * 100f64;
-        percent.round().clamp(0f64, 100f64) as u8
+    fn rpm_to_raw(rpm: i32) -> u8 {
+        ((rpm + Self::FAN_UNIT_RPM / 2) / Self::FAN_UNIT_RPM).clamp(0, 64) as u8
     }
 
-    fn percent_to_rpm(percent: u8) -> i32 {
-        Self::MIN_FAN_RPM + (i32::from(percent) * Self::FAN_RANGE / 100)
+    fn raw_to_rpm(raw: u8) -> i32 {
+        i32::from(raw) * Self::FAN_UNIT_RPM
     }
 
     fn set_fan_rpm(&mut self, rpm: i32) -> bool {
@@ -786,11 +786,11 @@ impl CoolingPad {
         }
 
         let rpm = rpm.clamp(Self::MIN_FAN_RPM, Self::MAX_FAN_RPM);
-        let percent = Self::rpm_to_percent(rpm);
+        let raw = Self::rpm_to_raw(rpm);
         self.send_command(
             Self::CMD_CLASS_FAN,
             Self::CMD_ID_SET_FAN_SPEED,
-            &[Self::FAN_CLASS_ID, Self::FAN_THERMAL_ID, percent],
+            &[Self::FAN_CLASS_ID, Self::FAN_THERMAL_ID, raw],
         )
         .is_ok()
     }
@@ -820,7 +820,7 @@ impl CoolingPad {
             return None;
         }
 
-        Some(Self::percent_to_rpm(response[percent_index]))
+        Some(Self::raw_to_rpm(response[percent_index]))
     }
 
     fn send_fan_auto(&mut self) -> bool {
