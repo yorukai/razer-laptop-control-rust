@@ -59,6 +59,15 @@ animated splash screen.
 
 ## Installation
 
+### Arch Linux (AUR)
+
+A package built from the release archives is available as
+[`razer-blade-control-bin`](https://aur.archlinux.org/packages/razer-blade-control-bin):
+
+```sh
+yay -S razer-blade-control-bin
+```
+
 ### From a release
 
 Download the latest archive from the
