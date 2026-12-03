@@ -94,7 +94,7 @@ pub fn segmented(
     rsx! {
         Border { border_brush: BORDER, border_thickness: 1.0, corner_radius: 18.0, padding: 3.0, horizontal_alignment: HorizontalAlignment::Left,
             StackPanel { orientation: Orientation::Horizontal, spacing: 6.0,
-                for item in items { {item} }
+                {items}
             }
         }
     }
@@ -125,7 +125,7 @@ pub fn segmented_fill(
     rsx! {
         Border { border_brush: BORDER, border_thickness: 1.0, corner_radius: 18.0, padding: 3.0, width: width, horizontal_alignment: HorizontalAlignment::Left,
             StackPanel { orientation: Orientation::Horizontal,
-                for item in items { {item} }
+                {items}
             }
         }
     }
@@ -335,7 +335,6 @@ pub fn badge_slider(
     min: i32,
     max: i32,
     step: i32,
-    enabled: bool,
     low: &str,
     high: &str,
     on_change: impl Fn(i32) + 'static,
@@ -346,7 +345,7 @@ pub fn badge_slider(
     rsx! {
         StackPanel { width: WIDTH, horizontal_alignment: HorizontalAlignment::Left,
             Border { margin: (badge_left, 0.0, 0.0, 4.0), horizontal_alignment: HorizontalAlignment::Left, {value_badge(value.to_string())} }
-            {int_slider(value, min, max, step, enabled, on_change)}
+            {int_slider(value, min, max, step, true, on_change)}
             Grid { column_definitions: "*,*",
                 TextBlock { text: low, foreground: TEXT, font_size: 14.0 }
                 TextBlock { Grid.column: 1, text: high, foreground: TEXT, font_size: 14.0, horizontal_alignment: HorizontalAlignment::Right }
@@ -396,7 +395,7 @@ fn fan_track(lo: i32, hi: i32) -> Element {
         .collect();
     rsx! {
         Grid { column_definitions: columns.as_str(), height: 4.0, width: FAN_SLIDER_WIDTH,
-            for segment in segments { {segment} }
+            {segments}
         }
     }
 }

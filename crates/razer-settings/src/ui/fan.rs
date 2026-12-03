@@ -199,7 +199,7 @@ fn curve_chart(
                     commit_release(d.curve);
                 }
             },
-            for part in parts { {part} }
+            {parts}
         }
     }
 }

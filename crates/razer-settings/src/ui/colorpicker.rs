@@ -199,7 +199,7 @@ pub fn ColorField(target: ColorTarget) -> Element {
                     Border { width: SQUARE_W, height: SQUARE_H, background: gradient(&hue_stops, false) }
                     Border { width: SQUARE_W, height: SQUARE_H, background: gradient(&[(0.0, "#00FFFFFF"), (1.0, "#FFFFFFFF")], true) }
                     Grid { width: SQUARE_W, height: SQUARE_H, column_definitions: columns.as_str(), row_definitions: rows.as_str(),
-                        for cell in hit { {cell} }
+                        {hit}
                     }
                     Ellipse { Canvas.left: marker_x - 8.0, Canvas.top: marker_y - 8.0, width: 16.0, height: 16.0, stroke: "#FFFFFF", stroke_thickness: 2.0, fill: shade.as_str(), is_hit_test_visible: false }
                 }
@@ -272,11 +272,11 @@ pub fn ColorField(target: ColorTarget) -> Element {
         rsx! {
             StackPanel { spacing: 12.0,
                 Grid { column_definitions: "Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto", row_definitions: "Auto,Auto,Auto,Auto,Auto",
-                    for swatch in swatches { {swatch} }
+                    {swatches}
                 }
                 {body_text("Color")}
                 Grid { column_definitions: "Auto,Auto,Auto,Auto,Auto,Auto,Auto", row_definitions: "Auto,Auto",
-                    for slot in slots { {slot} }
+                    {slots}
                 }
             }
         }

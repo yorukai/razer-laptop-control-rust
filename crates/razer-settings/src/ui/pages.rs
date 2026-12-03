@@ -150,12 +150,16 @@ fn Performance() -> Element {
 }
 
 fn combo(selected: i32, items: Vec<String>, on_select: impl Fn(usize) + 'static) -> Element {
+    let items: Vec<Element> = items
+        .into_iter()
+        .map(|item| Element::Text(item.into()))
+        .collect();
     rsx! {
         ComboBox { min_width: 220.0, selected_index: selected,
             on_changed(SelectingItemsControl::selected_index_property(), move |index: &i32| {
                 if *index >= 0 { on_select(*index as usize) }
             }),
-            for item in items { {item} }
+            {items}
         }
     }
 }
@@ -199,7 +203,7 @@ fn Lighting() -> Element {
                     );
                 })}
                 Border { margin: (0.0, 24.0, 0.0, 18.0),
-                    {badge_slider(i32::from(power.brightness), 0, 100, 5, true, "OFF", "BRIGHT", move |value| {
+                    {badge_slider(i32::from(power.brightness), 0, 100, 5, "OFF", "BRIGHT", move |value| {
                         let value = value as u8;
                         let plugged = slider_ctx.plugged.get_untracked();
                         if slider_ctx.store.get_untracked().active_profile().power(plugged).brightness == value { return; }

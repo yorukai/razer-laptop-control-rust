@@ -93,11 +93,8 @@ fn main() {
     let clean_thread = start_shutdown_task();
 
     if let Some(listener) = comms::create() {
-        for stream in listener.incoming() {
-            match stream {
-                Ok(stream) => handle_data(stream),
-                Err(_) => {} // Don't care about this
-            }
+        for stream in listener.incoming().flatten() {
+            handle_data(stream);
         }
     } else {
         eprintln!("Could not create Unix socket!");

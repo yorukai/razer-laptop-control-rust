@@ -1,5 +1,4 @@
 // The rsx! macro expands loops into closures that clippy flags as redundant.
-#![allow(clippy::redundant_closure, clippy::too_many_arguments)]
 
 mod daemon;
 mod instance;

@@ -317,7 +317,7 @@ fn dots(t: f64, base: f64) -> Element {
         .collect();
     rsx! {
         StackPanel { orientation: Orientation::Horizontal, spacing: 10.0, horizontal_alignment: HorizontalAlignment::Center, height: base,
-            for item in items { {item} }
+            {items}
         }
     }
 }
@@ -510,7 +510,7 @@ fn ProfileBar() -> Element {
                         }
                     }
                     StackPanel { Grid.column: 1, orientation: Orientation::Horizontal, horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center,
-                        for pill in nav { {pill} }
+                        {nav}
                     }
                 }
                 if editing.get() {

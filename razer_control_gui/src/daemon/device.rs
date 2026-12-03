@@ -562,7 +562,7 @@ impl DeviceManager {
 
     pub fn set_bho_handler(&mut self, is_on: bool, threshold: u8) -> bool {
         self.get_device()
-            .map_or(false, |laptop| laptop.set_bho(is_on, threshold))
+            .is_some_and(|laptop| laptop.set_bho(is_on, threshold))
     }
 
     pub fn get_bho_handler(&mut self) -> Option<(bool, u8)> {
@@ -1204,11 +1204,9 @@ impl RazerLaptop {
     pub fn set_standard_effect(&mut self, effect_id: u8, params: Vec<u8>) -> bool {
         let mut report: RazerPacket = RazerPacket::new(0x03, 0x0a, 80);
         report.args[0] = effect_id; // effect id
-        if !params.is_empty() {
-            for idx in 0..params.len() {
-                report.args[idx + 1] = params[idx];
-            }
-        }
+                                    // Extra parameters from a client must not overflow the report.
+        let len = params.len().min(report.args.len() - 1);
+        report.args[1..=len].copy_from_slice(&params[..len]);
         self.device.send_report(report).is_some()
     }
 
@@ -1220,9 +1218,7 @@ impl RazerLaptop {
             report.args[1] = row;
             report.args[2] = 0x00; // start col
             report.args[3] = 0x0f; // end col
-            for idx in 0..data.len() {
-                report.args[idx + 7] = data[idx];
-            }
+            report.args[7..7 + data.len()].copy_from_slice(&data);
             self.device.send_report(report);
         }
     }
@@ -1413,7 +1409,7 @@ impl RazerLaptop {
         let mut report = RazerPacket::new(0x07, 0x12, 0x01);
         report.args[0] = bho_to_byte(is_on, threshold);
 
-        self.device.send_report(report).map_or(false, |r| {
+        self.device.send_report(report).is_some_and(|r| {
             println!("Response Packet:\n{:#?}", r);
             true
         })
