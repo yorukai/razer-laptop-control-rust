@@ -161,10 +161,9 @@ pub fn start_cooling_pad_monitor_task() -> JoinHandle<()> {
         }
         // Reading a sensor can be slow (nvidia-smi), so it happens without the lock.
         let request = dev_manager().fan_curve_request();
-        if let Some((sensor, curve)) = request {
-            if let Some(temp) = sensors::read(sensor) {
-                dev_manager().apply_fan_curve(curve, temp);
-            }
+        if let Some((generation, sensor)) = request {
+            let temp = sensors::read(sensor);
+            dev_manager().apply_fan_curve(generation, temp);
         }
         thread::sleep(std::time::Duration::from_secs(2));
     })

@@ -81,6 +81,8 @@ pub struct DeviceManager {
     cooling_pad: Option<CoolingPad>,
     cooling_pad_restore_pending: bool,
     last_curve_rpm: i32,
+    curve_generation: u64,
+    curve_sensor_missing: bool,
     supported_devices: Vec<SupportedDevice>,
     pub config: Option<config::Configuration>,
     pub idle_id: u32,
@@ -96,6 +98,8 @@ impl DeviceManager {
             cooling_pad: None,
             cooling_pad_restore_pending: false,
             last_curve_rpm: -1,
+            curve_generation: 0,
+            curve_sensor_missing: false,
             supported_devices: vec![],
             config: None,
             idle_id: 0,
@@ -608,6 +612,7 @@ impl DeviceManager {
     }
 
     fn restore_cooling_pad(&mut self) {
+        self.reset_fan_curve();
         let config = self
             .config
             .as_ref()
@@ -621,7 +626,6 @@ impl DeviceManager {
                 cooling_pad.set_effect(&config.effect, &config.effect_params)
             };
             // With the smart fan curve on, the monitor writes the speed.
-            self.last_curve_rpm = -1;
             let fan_ok = config.curve_enabled || cooling_pad.set_fan_rpm(config.fan_rpm);
             // A pad that is still starting up drops commands, so the monitor tries again.
             self.cooling_pad_restore_pending = !(effect_ok && fan_ok);
@@ -654,6 +658,7 @@ impl DeviceManager {
 
     pub fn set_cooling_pad_fan_rpm(&mut self, rpm: i32) -> bool {
         let rpm = rpm.max(0);
+        self.reset_fan_curve();
 
         if let Some(config) = self.get_config() {
             config.cooling_pad.fan_rpm = rpm;
@@ -677,28 +682,67 @@ impl DeviceManager {
             }
         }
         // Forces the next monitor tick to write the speed.
-        self.last_curve_rpm = -1;
+        self.reset_fan_curve();
         true
     }
 
-    /// The sensor and curve to follow, if the smart fan curve is on and a pad is connected.
-    pub fn fan_curve_request(&mut self) -> Option<(u8, [u16; 7])> {
-        let pad = self.config.as_ref()?.cooling_pad.clone();
-        (pad.curve_enabled && self.cooling_pad.is_some()).then_some((pad.curve_sensor, pad.curve))
+    /// The sensor to read for the smart fan curve, if it is on and a pad is connected. The
+    /// generation identifies the settings, so a reading that took a while is not applied after
+    /// they changed.
+    pub fn fan_curve_request(&mut self) -> Option<(u64, u8)> {
+        let pad = &self.config.as_ref()?.cooling_pad;
+        (pad.curve_enabled && self.cooling_pad.is_some())
+            .then_some((self.curve_generation, pad.curve_sensor))
     }
 
-    pub fn apply_fan_curve(&mut self, curve: [u16; 7], temp: f64) {
-        let rpm = crate::sensors::curve_rpm_at(&curve, temp);
+    /// Follows the smart fan curve for a temperature read for `fan_curve_request`. Without a
+    /// temperature the fan runs at the curve's highest speed, since the heat is unknown.
+    pub fn apply_fan_curve(&mut self, generation: u64, temp: Option<f64>) {
+        if generation != self.curve_generation {
+            return;
+        }
+        let Some(pad) = self.config.as_ref().map(|config| &config.cooling_pad) else {
+            return;
+        };
+        if !pad.curve_enabled {
+            return;
+        }
+        let curve = pad.curve;
+        let rpm = match temp {
+            Some(temp) => {
+                if self.curve_sensor_missing {
+                    info!("Smart fan curve: the temperature sensor is back");
+                    self.curve_sensor_missing = false;
+                }
+                crate::sensors::curve_rpm_at(&curve, temp)
+            }
+            None => {
+                if !self.curve_sensor_missing {
+                    warn!("Smart fan curve: the temperature sensor can not be read, using the highest curve speed");
+                    self.curve_sensor_missing = true;
+                }
+                curve.iter().copied().max().map_or(0, i32::from)
+            }
+        };
         // Small changes are not worth a command and would make the fan hunt.
         if (rpm - self.last_curve_rpm).abs() < 100 && self.last_curve_rpm >= 0 {
             return;
         }
         if let Some(pad) = self.cooling_pad.as_mut() {
             if pad.set_fan_rpm(rpm) {
-                info!("Smart fan curve: {rpm} RPM at {temp:.0} °C");
+                match temp {
+                    Some(temp) => info!("Smart fan curve: {rpm} RPM at {temp:.0} °C"),
+                    None => info!("Smart fan curve: {rpm} RPM"),
+                }
                 self.last_curve_rpm = rpm;
             }
         }
+    }
+
+    /// Makes readings that are still in progress stale and the next one write the speed.
+    fn reset_fan_curve(&mut self) {
+        self.curve_generation = self.curve_generation.wrapping_add(1);
+        self.last_curve_rpm = -1;
     }
 
     pub fn set_cooling_pad_effect(&mut self, effect: String, params: Vec<u8>) -> bool {
