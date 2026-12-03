@@ -103,6 +103,11 @@ pub fn scan_cooling_pads() -> Option<(HidApi, Vec<(CString, i32)>)> {
     Some((hid_api, candidates))
 }
 
+/// Clients pick the battery (0) or AC (1) settings; anything else is rejected.
+fn valid_ac(ac: usize) -> bool {
+    ac <= 1
+}
+
 pub struct DeviceManager {
     pub device: Option<RazerLaptop>,
     cooling_pad: Option<CoolingPad>,
@@ -249,11 +254,7 @@ impl DeviceManager {
     }
 
     fn get_ac_config(&mut self, ac: usize) -> Option<config::PowerConfig> {
-        if let Some(c) = self.get_config() {
-            return Some(c.power[ac]);
-        }
-
-        None
+        self.get_config()?.power.get(ac).copied()
     }
 
     pub fn light_off(&mut self) {
@@ -314,6 +315,9 @@ impl DeviceManager {
     }
 
     pub fn change_idle(&mut self, ac: usize, timeout: u32) -> bool {
+        if !valid_ac(ac) {
+            return false;
+        }
         // let mut arm: bool = false;
         if let Some(config) = self.get_config() {
             if config.power[ac].idle != timeout {
@@ -334,6 +338,9 @@ impl DeviceManager {
     }
 
     pub fn set_power_mode(&mut self, ac: usize, pwr: u8, cpu: u8, gpu: u8) -> bool {
+        if !valid_ac(ac) {
+            return false;
+        }
         let mut res: bool = false;
         if let Some(config) = self.get_config() {
             config.power[ac].power_mode = pwr;
@@ -371,6 +378,10 @@ impl DeviceManager {
     }
 
     pub fn set_fan_rpm(&mut self, ac: usize, rpm: i32) -> bool {
+        if !valid_ac(ac) {
+            return false;
+        }
+        let rpm = rpm.clamp(0, i32::from(u16::MAX));
         let mut res: bool = false;
         if let Some(config) = self.get_config() {
             config.power[ac].fan_rpm = rpm;
@@ -392,6 +403,9 @@ impl DeviceManager {
     }
 
     pub fn set_logo_led_state(&mut self, ac: usize, logo_state: u8) -> bool {
+        if !valid_ac(ac) {
+            return false;
+        }
         let mut res: bool = false;
         if let Some(config) = self.get_config() {
             config.power[ac].logo_state = logo_state;
@@ -426,8 +440,11 @@ impl DeviceManager {
     }
 
     pub fn set_brightness(&mut self, ac: usize, brightness: u8) -> bool {
+        if !valid_ac(ac) {
+            return false;
+        }
         let mut res: bool = false;
-        let _val = brightness as u16 * 255 / 100;
+        let _val = brightness.min(100) as u16 * 255 / 100;
         if let Some(config) = self.get_config() {
             config.power[ac].brightness = _val as u8;
             if config.sync {
