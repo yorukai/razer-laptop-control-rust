@@ -94,7 +94,8 @@ fn main() {
 
     if let Some(listener) = comms::create() {
         for stream in listener.incoming().flatten() {
-            handle_data(stream);
+            // A client that is slow to send must not hold up the others.
+            thread::spawn(move || handle_data(stream));
         }
     } else {
         eprintln!("Could not create Unix socket!");
