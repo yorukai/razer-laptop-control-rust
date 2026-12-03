@@ -32,7 +32,8 @@ fn nvidia_temp() -> Option<f64> {
 pub fn ac_online() -> Option<bool> {
     for entry in fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with("AC") || name.starts_with("ADP") {
+        let mains = fs::read_to_string(entry.path().join("type")).is_ok_and(|t| t.trim() == "Mains");
+        if mains || name.starts_with("AC") || name.starts_with("ADP") {
             if let Ok(text) = fs::read_to_string(entry.path().join("online")) {
                 return Some(text.trim() == "1");
             }

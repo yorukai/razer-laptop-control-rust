@@ -67,7 +67,7 @@ fn main() {
         let mut d = dev_manager();
         let dbus_system = Connection::new_system()
             .expect("failed to connect to D-Bus system bus");
-        let proxy_ac = dbus_system.with_proxy("org.freedesktop.UPower", "/org/freedesktop/UPower/devices/line_power_AC0", time::Duration::from_millis(5000));
+        let proxy_ac = dbus_system.with_proxy("org.freedesktop.UPower", device::upower_paths().0.as_str(), time::Duration::from_millis(5000));
         use battery::OrgFreedesktopUPowerDevice;
         if let Ok(online) = proxy_ac.online() {
             info!("AC0 online: {:?}", online);
@@ -222,13 +222,13 @@ fn start_battery_monitor_task() -> JoinHandle<()> {
 
         let proxy_ac = dbus_system.with_proxy(
             "org.freedesktop.UPower",
-            "/org/freedesktop/UPower/devices/line_power_AC0",
+            device::upower_paths().0.as_str(),
             time::Duration::from_millis(5000)
         );
 
         let proxy_battery = dbus_system.with_proxy(
             "org.freedesktop.UPower",
-            "/org/freedesktop/UPower/devices/battery_BAT0",
+            device::upower_paths().1.as_str(),
             time::Duration::from_millis(5000)
         );
 

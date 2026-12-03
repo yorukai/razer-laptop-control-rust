@@ -11,6 +11,33 @@ use crate::battery;
 use dbus::blocking::Connection;
 
 use log::*;
+/// The UPower object paths of the AC adapter and the battery. UPower derives them from the
+/// sysfs names, which differ between laptops (AC0, ADP1, BAT0, BAT1, ...).
+pub fn upower_paths() -> &'static (String, String) {
+    static PATHS: std::sync::LazyLock<(String, String)> = std::sync::LazyLock::new(|| {
+        let read = |name: &str, file: &str| std::fs::read_to_string(format!("/sys/class/power_supply/{name}/{file}")).unwrap_or_default();
+        let (mut ac, mut battery) = (None::<String>, None::<String>);
+        let mut names: Vec<String> = std::fs::read_dir("/sys/class/power_supply")
+            .map(|dir| dir.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+            .unwrap_or_default();
+        names.sort();
+        for name in names {
+            match read(&name, "type").trim() {
+                "Mains" if ac.is_none() || name.starts_with("AC") || name.starts_with("ADP") => ac = Some(name),
+                // Batteries of peripherals (mice, headsets) have the scope "Device".
+                "Battery" if battery.is_none() && read(&name, "scope").trim() != "Device" => battery = Some(name),
+                _ => {}
+            }
+        }
+        let path = |kind: &str, name: Option<String>, default: &str| {
+            let name: String = name.unwrap_or_else(|| default.into()).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+            format!("/org/freedesktop/UPower/devices/{kind}_{name}")
+        };
+        (path("line_power", ac, "AC0"), path("battery", battery, "BAT0"))
+    });
+    &PATHS
+}
+
 pub struct DeviceManager {
     pub device: Option<RazerLaptop>,
     cooling_pad: Option<CoolingPad>,
@@ -440,7 +467,7 @@ impl DeviceManager {
     pub fn set_ac_state_get(&mut self) {
         let dbus_system = Connection::new_system()
             .expect("failed to connect to D-Bus system bus");
-        let proxy_ac = dbus_system.with_proxy("org.freedesktop.UPower", "/org/freedesktop/UPower/devices/line_power_AC0", time::Duration::from_millis(5000));
+        let proxy_ac = dbus_system.with_proxy("org.freedesktop.UPower", upower_paths().0.as_str(), time::Duration::from_millis(5000));
         use battery::OrgFreedesktopUPowerDevice;
         if let Ok(online) = proxy_ac.online() {
             if let Some(laptop) = self.get_device() {
