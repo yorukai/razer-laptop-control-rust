@@ -77,6 +77,14 @@ pub enum DaemonCommand {
     SetCoolingPadFanSpeed {
         rpm: i32,
     },
+    /// The daemon follows the curve on its own, also while no app is running.
+    SetCoolingPadCurve {
+        enabled: bool,
+        /// 0 for the CPU, 1 for the GPU.
+        sensor: u8,
+        /// The fan speed at 40, 50, ... 100 °C.
+        curve: [u16; 7],
+    },
     SetCoolingPadEffect {
         name: String,
         params: Vec<u8>,
@@ -159,6 +167,9 @@ pub enum DaemonResponse {
         effect_params: Vec<u8>,
     },
     SetCoolingPadFanSpeed {
+        result: bool,
+    },
+    SetCoolingPadCurve {
         result: bool,
     },
     SetCoolingPadEffect {

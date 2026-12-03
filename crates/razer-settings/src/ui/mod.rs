@@ -7,8 +7,6 @@ pub mod pages;
 pub mod theme;
 pub mod widgets;
 
-use std::cell::Cell;
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ferroui_base::layout::{HorizontalAlignment, Orientation, VerticalAlignment};
@@ -21,7 +19,7 @@ use ferroui_view::prelude::*;
 use service::SupportedDevice;
 
 use crate::daemon::{self, CoolingPadState};
-use crate::profiles::{self, Profile, ProfileStore};
+use crate::profiles::{Profile, ProfileStore};
 use crate::sensors;
 use crate::settings::AppSettings;
 use theme::*;
@@ -181,17 +179,14 @@ impl Ctx {
         crate::tray::refresh();
     }
 
-    /// Runs every two seconds: polls the cooling pad and drives its smart fan curve.
-    fn poll(&self, last_rpm: &Cell<i32>) {
+    /// Runs every two seconds: polls the daemon and the temperature shown on the cooling pad page.
+    /// The smart fan curve itself runs in the daemon.
+    fn poll(&self) {
         let was_running = self.daemon_ok.get_untracked();
         let running = daemon::is_running();
         self.daemon_ok.set_if_changed(running);
         if let Some(pad) = daemon::get_cooling_pad() {
-            let reconnected = pad.present && !self.pad.get_untracked().present;
             self.pad.set_if_changed(pad);
-            if reconnected {
-                last_rpm.set(0);
-            }
         }
         if running && !was_running {
             // The daemon restarted and lost its state, so write the active profile back.
@@ -200,29 +195,18 @@ impl Ctx {
                 self.device.has_battery_optimizer,
                 self.pad.get_untracked().present,
             );
-            last_rpm.set(0);
         }
-        let pad = self
+        if self.page.get_untracked() != Page::CoolingPad {
+            return;
+        }
+        let sensor = self
             .store
             .get_untracked()
             .active_profile()
             .cooling_pad
-            .clone();
-        let curve_active = self.pad.get_untracked().present && pad.fan_enabled && pad.fan_curve;
-        if !curve_active && self.page.get_untracked() != Page::CoolingPad {
-            return;
-        }
-        let Some(temp) = sensors::read(pad.curve_sensor) else {
-            return;
-        };
-        self.temp.set_if_changed(Some(temp));
-        if !curve_active {
-            return;
-        }
-        let rpm = profiles::curve_rpm_at(pad.curve(), temp);
-        if (rpm - last_rpm.get()).abs() >= 100 {
-            last_rpm.set(rpm);
-            daemon::set_cooling_pad_fan(rpm);
+            .curve_sensor;
+        if let Some(temp) = sensors::read(sensor) {
+            self.temp.set_if_changed(Some(temp));
         }
     }
 }
@@ -295,10 +279,9 @@ fn Shell(state: AppState) -> Element {
             DispatcherPriority::NORMAL,
         )
         .detach();
-        let last_rpm = Rc::new(Cell::new(0));
         DispatcherTimer::run(
             move || {
-                poll_ctx.poll(&last_rpm);
+                poll_ctx.poll();
                 true
             },
             Duration::from_secs(2),

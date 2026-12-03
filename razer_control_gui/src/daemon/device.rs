@@ -80,6 +80,7 @@ pub struct DeviceManager {
     pub device: Option<RazerLaptop>,
     cooling_pad: Option<CoolingPad>,
     cooling_pad_restore_pending: bool,
+    last_curve_rpm: i32,
     supported_devices: Vec<SupportedDevice>,
     pub config: Option<config::Configuration>,
     pub idle_id: u32,
@@ -94,6 +95,7 @@ impl DeviceManager {
             device: None,
             cooling_pad: None,
             cooling_pad_restore_pending: false,
+            last_curve_rpm: -1,
             supported_devices: vec![],
             config: None,
             idle_id: 0,
@@ -618,7 +620,9 @@ impl DeviceManager {
             } else {
                 cooling_pad.set_effect(&config.effect, &config.effect_params)
             };
-            let fan_ok = cooling_pad.set_fan_rpm(config.fan_rpm);
+            // With the smart fan curve on, the monitor writes the speed.
+            self.last_curve_rpm = -1;
+            let fan_ok = config.curve_enabled || cooling_pad.set_fan_rpm(config.fan_rpm);
             // A pad that is still starting up drops commands, so the monitor tries again.
             self.cooling_pad_restore_pending = !(effect_ok && fan_ok);
             if self.cooling_pad_restore_pending {
@@ -661,6 +665,40 @@ impl DeviceManager {
         self.cooling_pad
             .as_mut()
             .is_some_and(|cooling_pad| cooling_pad.set_fan_rpm(rpm))
+    }
+
+    pub fn set_cooling_pad_curve(&mut self, enabled: bool, sensor: u8, curve: [u16; 7]) -> bool {
+        if let Some(config) = self.get_config() {
+            config.cooling_pad.curve_enabled = enabled;
+            config.cooling_pad.curve_sensor = sensor;
+            config.cooling_pad.curve = curve;
+            if let Err(error) = config.write_to_file() {
+                eprintln!("Error write config {:?}", error);
+            }
+        }
+        // Forces the next monitor tick to write the speed.
+        self.last_curve_rpm = -1;
+        true
+    }
+
+    /// The sensor and curve to follow, if the smart fan curve is on and a pad is connected.
+    pub fn fan_curve_request(&mut self) -> Option<(u8, [u16; 7])> {
+        let pad = self.config.as_ref()?.cooling_pad.clone();
+        (pad.curve_enabled && self.cooling_pad.is_some()).then_some((pad.curve_sensor, pad.curve))
+    }
+
+    pub fn apply_fan_curve(&mut self, curve: [u16; 7], temp: f64) {
+        let rpm = crate::sensors::curve_rpm_at(&curve, temp);
+        // Small changes are not worth a command and would make the fan hunt.
+        if (rpm - self.last_curve_rpm).abs() < 100 && self.last_curve_rpm >= 0 {
+            return;
+        }
+        if let Some(pad) = self.cooling_pad.as_mut() {
+            if pad.set_fan_rpm(rpm) {
+                info!("Smart fan curve: {rpm} RPM at {temp:.0} °C");
+                self.last_curve_rpm = rpm;
+            }
+        }
     }
 
     pub fn set_cooling_pad_effect(&mut self, effect: String, params: Vec<u8>) -> bool {

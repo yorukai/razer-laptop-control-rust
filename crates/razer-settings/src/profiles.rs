@@ -134,22 +134,6 @@ impl Default for PowerSettings {
     }
 }
 
-/// The fan speed of a curve at a temperature, interpolated between its points.
-pub fn curve_rpm_at(curve: &[u16; 7], temp: f64) -> i32 {
-    let first = f64::from(CURVE_TEMPS[0]);
-    if temp <= first {
-        return i32::from(curve[0]);
-    }
-    for i in 1..CURVE_TEMPS.len() {
-        let (t0, t1) = (f64::from(CURVE_TEMPS[i - 1]), f64::from(CURVE_TEMPS[i]));
-        if temp <= t1 {
-            let (r0, r1) = (f64::from(curve[i - 1]), f64::from(curve[i]));
-            return (r0 + (r1 - r0) * (temp - t0) / (t1 - t0)).round() as i32;
-        }
-    }
-    i32::from(curve[curve.len() - 1])
-}
-
 impl PowerSettings {
     /// The rpm to send to the daemon: 0 for automatic control.
     pub fn effective_fan_rpm(&self) -> i32 {
@@ -299,16 +283,19 @@ impl CoolingPadSettings {
         &self.curves[self.curve_preset.index()]
     }
 
-    /// The rpm to send to the pad: 0 for automatic control.
-    pub fn effective_fan_rpm(&self) -> i32 {
-        if !self.fan_enabled {
-            0
-        } else if self.fan_curve {
-            let temp = crate::sensors::read(self.curve_sensor).unwrap_or(f64::from(CURVE_TEMPS[0]));
-            curve_rpm_at(self.curve(), temp)
-        } else {
-            self.fan_rpm
+    /// Writes the fan settings to the daemon, which follows the smart fan curve itself.
+    pub fn apply_fan(&self) -> bool {
+        let curve_on = self.fan_enabled && self.fan_curve;
+        let sensor = match self.curve_sensor {
+            Sensor::Cpu => 0,
+            Sensor::Gpu => 1,
+        };
+        let mut ok = daemon::set_cooling_pad_curve(curve_on, sensor, *self.curve());
+        if !curve_on {
+            // 0 is automatic control.
+            ok &= daemon::set_cooling_pad_fan(if self.fan_enabled { self.fan_rpm } else { 0 });
         }
+        ok
     }
 
     pub fn effect_params(&self) -> Vec<u8> {
@@ -420,7 +407,7 @@ impl Profile {
     }
 
     pub fn apply_cooling_pad(&self) -> bool {
-        let mut ok = daemon::set_cooling_pad_fan(self.cooling_pad.effective_fan_rpm());
+        let mut ok = self.cooling_pad.apply_fan();
         ok &= daemon::set_cooling_pad_effect(
             &self.cooling_pad.effect,
             self.cooling_pad.effect_params(),

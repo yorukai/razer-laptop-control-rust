@@ -163,6 +163,17 @@ pub fn set_cooling_pad_fan(rpm: i32) -> bool {
     )
 }
 
+pub fn set_cooling_pad_curve(enabled: bool, sensor: u8, curve: [u16; 7]) -> bool {
+    matches!(
+        send(DaemonCommand::SetCoolingPadCurve {
+            enabled,
+            sensor,
+            curve
+        }),
+        Some(DaemonResponse::SetCoolingPadCurve { result: true })
+    )
+}
+
 pub fn set_cooling_pad_effect(name: &str, params: Vec<u8>) -> bool {
     matches!(
         send(DaemonCommand::SetCoolingPadEffect {

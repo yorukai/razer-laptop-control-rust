@@ -8,7 +8,6 @@ use ferroui_view::prelude::*;
 use super::theme::*;
 use super::widgets::*;
 use super::Ctx;
-use crate::daemon;
 use crate::profiles::{CurvePreset, FanPreset, Sensor, CURVE_TEMPS, FAN_MAX_RPM, FAN_MIN_RPM};
 
 const CHART_W: f64 = 458.0;
@@ -29,7 +28,7 @@ pub struct CurveDrag {
 }
 
 fn apply_pad(p: &crate::profiles::Profile) -> bool {
-    daemon::set_cooling_pad_fan(p.cooling_pad.effective_fan_rpm())
+    p.cooling_pad.apply_fan()
 }
 
 fn temp_x(temp: f64) -> f64 {

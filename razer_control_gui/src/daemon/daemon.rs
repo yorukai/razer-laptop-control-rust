@@ -16,6 +16,7 @@ mod config;
 mod dbus_generated;
 mod device;
 mod kbd;
+mod sensors;
 
 use dbus_generated::*;
 use device::DeviceManager;
@@ -158,6 +159,13 @@ pub fn start_cooling_pad_monitor_task() -> JoinHandle<()> {
     thread::spawn(|| loop {
         if let Some((hid_api, candidates)) = device::scan_cooling_pads() {
             dev_manager().apply_cooling_pad_scan(&hid_api, candidates);
+        }
+        // Reading a sensor can be slow (nvidia-smi), so it happens without the lock.
+        let request = dev_manager().fan_curve_request();
+        if let Some((sensor, curve)) = request {
+            if let Some(temp) = sensors::read(sensor) {
+                dev_manager().apply_fan_curve(curve, temp);
+            }
         }
         thread::sleep(std::time::Duration::from_secs(2));
     })
@@ -532,6 +540,13 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
                 result: d.set_cooling_pad_fan_rpm(rpm),
             })
         }
+        comms::DaemonCommand::SetCoolingPadCurve {
+            enabled,
+            sensor,
+            curve,
+        } => Some(comms::DaemonResponse::SetCoolingPadCurve {
+            result: d.set_cooling_pad_curve(enabled, sensor, curve),
+        }),
         comms::DaemonCommand::SetCoolingPadEffect { name, params } => {
             Some(comms::DaemonResponse::SetCoolingPadEffect {
                 result: d.set_cooling_pad_effect(name, params),

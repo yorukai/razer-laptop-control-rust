@@ -38,6 +38,9 @@ pub struct CoolingPadConfig {
     pub fan_rpm: i32,
     pub effect: String,
     pub effect_params: Vec<u8>,
+    pub curve_enabled: bool,
+    pub curve_sensor: u8,
+    pub curve: [u16; 7],
 }
 
 impl CoolingPadConfig {
@@ -46,6 +49,9 @@ impl CoolingPadConfig {
             fan_rpm: 0,
             effect: "off".into(),
             effect_params: vec![],
+            curve_enabled: false,
+            curve_sensor: 0,
+            curve: [0; 7],
         }
     }
 }
