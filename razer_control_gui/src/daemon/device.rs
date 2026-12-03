@@ -465,11 +465,11 @@ impl DeviceManager {
     }
 
     pub fn set_ac_state_get(&mut self) {
-        let dbus_system = Connection::new_system()
-            .expect("failed to connect to D-Bus system bus");
-        let proxy_ac = dbus_system.with_proxy("org.freedesktop.UPower", upower_paths().0.as_str(), time::Duration::from_millis(5000));
-        use battery::OrgFreedesktopUPowerDevice;
-        if let Ok(online) = proxy_ac.online() {
+        let online = Connection::new_system().ok().and_then(|dbus_system| {
+            use battery::OrgFreedesktopUPowerDevice;
+            dbus_system.with_proxy("org.freedesktop.UPower", upower_paths().0.as_str(), time::Duration::from_millis(5000)).online().ok()
+        });
+        if let Some(online) = online {
             if let Some(laptop) = self.get_device() {
                 laptop.set_ac_state(online);
             }
@@ -638,9 +638,10 @@ impl DeviceManager {
 
     pub fn find_supported_device(&mut self, vid: u16, pid: u16) -> Option<&SupportedDevice> {
         for device in &self.supported_devices {
-            // Unwrap: we control the strings and know they are are valid
-            let svid = u16::from_str_radix(&device.vid, 16).unwrap();
-            let spid = u16::from_str_radix(&device.pid, 16).unwrap();
+            let (Ok(svid), Ok(spid)) = (u16::from_str_radix(&device.vid, 16), u16::from_str_radix(&device.pid, 16)) else {
+                warn!("Invalid vid/pid for {}", device.name);
+                continue;
+            };
 
             if svid == vid && spid == pid {
                 return Some(device);

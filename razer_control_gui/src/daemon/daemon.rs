@@ -65,11 +65,11 @@ fn main() {
 
     {
         let mut d = dev_manager();
-        let dbus_system = Connection::new_system()
-            .expect("failed to connect to D-Bus system bus");
-        let proxy_ac = dbus_system.with_proxy("org.freedesktop.UPower", device::upower_paths().0.as_str(), time::Duration::from_millis(5000));
-        use battery::OrgFreedesktopUPowerDevice;
-        if let Ok(online) = proxy_ac.online() {
+        let online = Connection::new_system().ok().and_then(|dbus_system| {
+            use battery::OrgFreedesktopUPowerDevice;
+            dbus_system.with_proxy("org.freedesktop.UPower", device::upower_paths().0.as_str(), time::Duration::from_millis(5000)).online().ok()
+        });
+        if let Some(online) = online {
             info!("AC0 online: {:?}", online);
             d.set_ac_state(online);
             d.refresh_cooling_pad();
@@ -116,7 +116,7 @@ fn setup_panic_hook() {
     std::panic::set_hook(Box::new(move |info| {
         error!("Something went wrong! Removing the socket path");
         if std::fs::metadata(comms::SOCKET_PATH).is_ok() {
-            std::fs::remove_file(comms::SOCKET_PATH).unwrap();
+            let _ = std::fs::remove_file(comms::SOCKET_PATH);
         }
         default_panic_hook(info);
     }));
@@ -158,8 +158,13 @@ pub fn start_cooling_pad_monitor_task() -> JoinHandle<()> {
 
 fn start_screensaver_monitor_task() -> JoinHandle<()> {
     thread::spawn(move || {
-        let dbus_session = Connection::new_session()
-            .expect("failed to connect to D-Bus session bus");
+        let dbus_session = match Connection::new_session() {
+            Ok(connection) => connection,
+            Err(error) => {
+                error!("No session D-Bus, screen saver and idle handling disabled: {}", error);
+                return;
+            }
+        };
         let  proxy = dbus_session.with_proxy("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", time::Duration::from_millis(5000));
         let _id = proxy.match_signal(|h: dbus_mutter_displayconfig::OrgFreedesktopDBusPropertiesPropertiesChanged, _: &Connection, _: &Message| {
             let online: Option<&i32> = arg::prop_cast(&h.changed_properties, "PowerSaveMode");
@@ -215,9 +220,18 @@ fn start_screensaver_monitor_task() -> JoinHandle<()> {
 }
 
 fn start_battery_monitor_task() -> JoinHandle<()> {
-    thread::spawn(move || {
-        let dbus_system = Connection::new_system()
-            .expect("should be able to connect to D-Bus system bus");
+    thread::spawn(move || loop {
+        // The system bus can restart or be unavailable early at boot, so reconnect instead of dying.
+        if let Err(error) = run_battery_monitor() {
+            error!("Power monitor stopped: {}", error);
+        }
+        thread::sleep(time::Duration::from_secs(5));
+    })
+}
+
+fn run_battery_monitor() -> Result<(), dbus::Error> {
+    {
+        let dbus_system = Connection::new_system()?;
         info!("Connected to the system D-Bus");
 
         let proxy_ac = dbus_system.with_proxy(
@@ -245,7 +259,7 @@ fn start_battery_monitor_task() -> JoinHandle<()> {
                 dev_manager().set_ac_state(*online);
             }
             true
-        });
+        })?;
 
         let _id = proxy_battery.match_signal(|h: battery::OrgFreedesktopDBusPropertiesPropertiesChanged, _: &Connection, _: &Message| {
             let perc: Option<&f64> = arg::prop_cast(&h.changed_properties, "Percentage");
@@ -253,7 +267,7 @@ fn start_battery_monitor_task() -> JoinHandle<()> {
                 info!("Battery percentage: {:.1}", perc);
             }
             true
-        });
+        })?;
 
         let _id = proxy_login.match_signal(|h: login1::OrgFreedesktopLogin1ManagerPrepareForSleep, _: &Connection, _: &Message| {
             info!("PrepareForSleep {:?}", h.start);
@@ -270,10 +284,10 @@ fn start_battery_monitor_task() -> JoinHandle<()> {
                 });
             }
             true
-        });
+        })?;
 
-        loop { dbus_system.process(time::Duration::from_millis(1000)).unwrap(); }
-    })
+        loop { dbus_system.process(time::Duration::from_millis(1000))?; }
+    }
 }
 
 /// Monitors signals and stops the daemon when receiving one
@@ -289,7 +303,7 @@ pub fn start_shutdown_task() -> JoinHandle<()> {
             error!("Error writing config {}", error);
         }
         if std::fs::metadata(comms::SOCKET_PATH).is_ok() {
-            std::fs::remove_file(comms::SOCKET_PATH).unwrap();
+            let _ = std::fs::remove_file(comms::SOCKET_PATH);
         }
         std::process::exit(0);
     })
