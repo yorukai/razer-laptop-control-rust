@@ -41,6 +41,7 @@ pub fn upower_paths() -> &'static (String, String) {
 pub struct DeviceManager {
     pub device: Option<RazerLaptop>,
     cooling_pad: Option<CoolingPad>,
+    cooling_pad_restore_pending: bool,
     supported_devices: Vec<SupportedDevice>,
     pub config: Option <config::Configuration>,
     pub idle_id: u32,
@@ -54,6 +55,7 @@ impl DeviceManager {
         DeviceManager {
             device: None,
             cooling_pad: None,
+            cooling_pad_restore_pending: false,
             supported_devices: vec![],
             config: None,
             idle_id: 0,
@@ -523,6 +525,9 @@ impl DeviceManager {
                 .iter()
                 .any(|(path, _)| path.as_c_str() == current.as_c_str())
             {
+                if self.cooling_pad_restore_pending {
+                    self.restore_cooling_pad();
+                }
                 return;
             }
         }
@@ -548,6 +553,7 @@ impl DeviceManager {
             }
             (Some(_), None) => {
                 self.cooling_pad = None;
+                self.cooling_pad_restore_pending = false;
                 info!("Cooling pad disconnected");
             }
             (None, None) => {}
@@ -561,13 +567,18 @@ impl DeviceManager {
             .map(|config| config.cooling_pad.clone());
 
         if let (Some(config), Some(cooling_pad)) = (config, self.cooling_pad.as_mut()) {
-            let _ = if config.effect == "static" {
+            let effect_ok = if config.effect == "static" {
                 cooling_pad.set_color(&config.effect_params)
                     && cooling_pad.set_effect("static", &config.effect_params)
             } else {
                 cooling_pad.set_effect(&config.effect, &config.effect_params)
             };
-            let _ = cooling_pad.set_fan_rpm(config.fan_rpm);
+            let fan_ok = cooling_pad.set_fan_rpm(config.fan_rpm);
+            // A pad that is still starting up drops commands, so the monitor tries again.
+            self.cooling_pad_restore_pending = !(effect_ok && fan_ok);
+            if self.cooling_pad_restore_pending {
+                warn!("Restoring the cooling pad settings failed, will retry");
+            }
         }
     }
 
