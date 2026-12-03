@@ -1,4 +1,5 @@
 mod daemon;
+mod instance;
 mod profiles;
 mod sensors;
 mod settings;
@@ -18,6 +19,10 @@ fn main() {
     }
     if std::env::args().any(|a| a == "--list") {
         state.print_profiles();
+        return;
+    }
+
+    if !instance::claim(std::env::args().any(|a| a == "--minimized")) {
         return;
     }
 

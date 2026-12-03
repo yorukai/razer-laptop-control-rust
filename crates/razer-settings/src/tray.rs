@@ -68,6 +68,18 @@ pub fn install(window: &Ref<Window>) {
             window.activate();
         }
     };
+    let on_request = show.clone();
+    DispatcherTimer::run(
+        move || {
+            if crate::instance::take_show_request() {
+                on_request();
+            }
+            true
+        },
+        Duration::from_millis(300),
+        DispatcherPriority::NORMAL,
+    )
+    .detach();
     let on_click = show.clone();
     tray.clicked(move |_| on_click()).detach();
 
