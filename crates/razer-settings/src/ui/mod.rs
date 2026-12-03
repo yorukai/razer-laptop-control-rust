@@ -161,9 +161,21 @@ impl Ctx {
 
     /// Runs every two seconds: polls the cooling pad and drives its smart fan curve.
     fn poll(&self, last_rpm: &Cell<i32>) {
-        self.daemon_ok.set_if_changed(daemon::is_running());
+        let was_running = self.daemon_ok.get_untracked();
+        let running = daemon::is_running();
+        self.daemon_ok.set_if_changed(running);
         if let Some(pad) = daemon::get_cooling_pad() {
+            let reconnected = pad.present && !self.pad.get_untracked().present;
             self.pad.set_if_changed(pad);
+            if reconnected {
+                last_rpm.set(0);
+            }
+        }
+        if running && !was_running {
+            // The daemon restarted and lost its state, so write the active profile back.
+            let profile = self.store.get_untracked().active_profile().clone();
+            profile.apply_all(self.device.has_battery_optimizer, self.pad.get_untracked().present);
+            last_rpm.set(0);
         }
         let pad = self.store.get_untracked().active_profile().cooling_pad.clone();
         let curve_active = self.pad.get_untracked().present && pad.fan_enabled && pad.fan_curve;
