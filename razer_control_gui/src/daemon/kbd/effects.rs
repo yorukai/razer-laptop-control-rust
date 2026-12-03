@@ -1,4 +1,10 @@
 use super::*;
+use std::convert::TryInto;
+
+/// Takes exactly `N` parameters; any other count is rejected.
+fn args_array<const N: usize>(args: &[u8]) -> Option<[u8; N]> {
+    args.try_into().ok()
+}
 
 ///
 /// STATIC KEYBOARD EFFECT
@@ -12,17 +18,14 @@ pub struct Static {
 }
 
 impl Effect for Static {
-    fn create(args: Vec<u8>) -> Box<dyn Effect>
+    fn create(args: Vec<u8>) -> Option<Box<dyn Effect>>
     where
         Self: Sized,
     {
+        let args: [u8; 3] = args_array(&args)?;
         let mut kbd = board::KeyboardData::new();
         kbd.set_kbd_colour(args[0], args[1], args[2]);
-        let s = Static {
-            kbd,
-            args: [args[0], args[1], args[2]],
-        };
-        Box::new(s)
+        Some(Box::new(Static { kbd, args }))
     }
 
     fn update(&mut self) -> board::KeyboardData {
@@ -53,12 +56,12 @@ pub struct StaticGradient {
 }
 
 impl Effect for StaticGradient {
-    fn create(args: Vec<u8>) -> Box<dyn Effect>
+    fn create(args: Vec<u8>) -> Option<Box<dyn Effect>>
     where
         Self: Sized,
     {
+        let args: [u8; 6] = args_array(&args)?;
         let mut kbd = board::KeyboardData::new();
-        let args: [u8; 6] = [args[0], args[1], args[2], args[3], args[4], args[5]];
         let mut c1 = board::AnimatorKeyColour::new_u(args[0], args[1], args[2]);
         let c2 = board::AnimatorKeyColour::new_u(args[3], args[4], args[5]);
         let delta = (c2 - c1).divide(14.0);
@@ -68,7 +71,7 @@ impl Effect for StaticGradient {
             c1 += delta;
         }
 
-        Box::new(StaticGradient { kbd, args })
+        Some(Box::new(StaticGradient { kbd, args }))
     }
 
     fn update(&mut self) -> board::KeyboardData {
@@ -98,11 +101,11 @@ pub struct WaveGradient {
 }
 
 impl Effect for WaveGradient {
-    fn create(args: Vec<u8>) -> Box<dyn Effect>
+    fn create(args: Vec<u8>) -> Option<Box<dyn Effect>>
     where
         Self: Sized,
     {
-        let args: [u8; 6] = [args[0], args[1], args[2], args[3], args[4], args[5]];
+        let args: [u8; 6] = args_array(&args)?;
         let mut wave = WaveGradient {
             kbd: board::KeyboardData::new(),
             args,
@@ -119,7 +122,7 @@ impl Effect for WaveGradient {
             wave.colour_band.push(c2);
             c2 -= c_delta;
         }
-        Box::new(wave)
+        Some(Box::new(wave))
     }
 
     fn update(&mut self) -> board::KeyboardData {
@@ -170,12 +173,17 @@ pub struct BreathSingle {
 }
 
 impl Effect for BreathSingle {
-    fn create(args: Vec<u8>) -> Box<dyn Effect> {
+    fn create(args: Vec<u8>) -> Option<Box<dyn Effect>> {
+        let args: [u8; 4] = args_array(&args)?;
+        // A zero duration would divide by zero below and stall the animation.
+        if args[3] == 0 {
+            return None;
+        }
         let mut k = board::KeyboardData::new();
         let cycle_duration_ms = args[3] as f32 * 100.0;
         k.set_kbd_colour(0, 0, 0); // Sets all keyboard lights off initially
-        Box::new(BreathSingle {
-            args: [args[0], args[1], args[2], args[3]],
+        Some(Box::new(BreathSingle {
+            args,
             kbd: k,
             step_duration_ms: cycle_duration_ms as u128,
             static_start_ms: get_millis(),
@@ -187,7 +195,7 @@ impl Effect for BreathSingle {
                 args[1] as f32 / (cycle_duration_ms / ANIMATION_SLEEP_MS as f32),
                 args[2] as f32 / (cycle_duration_ms / ANIMATION_SLEEP_MS as f32),
             ),
-        })
+        }))
     }
 
     fn update(&mut self) -> board::KeyboardData {

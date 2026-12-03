@@ -82,7 +82,9 @@ fn main() {
         } else {
             println!("No effects save, creating a new one");
             // No effects found, start with a green static layer, just like synapse
-            effect_manager().push_effect(kbd::effects::Static::create(vec![0, 255, 0]), [true; 90]);
+            if let Some(effect) = kbd::effects::Static::create(vec![0, 255, 0]) {
+                effect_manager().push_effect(effect, [true; 90]);
+            }
         }
     }
 
@@ -436,10 +438,10 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
                 let mut k = effect_manager();
                 res = true;
                 let effect = match name.as_str() {
-                    "static" => Some(kbd::effects::Static::create(params)),
-                    "static_gradient" => Some(kbd::effects::StaticGradient::create(params)),
-                    "wave_gradient" => Some(kbd::effects::WaveGradient::create(params)),
-                    "breathing_single" => Some(kbd::effects::BreathSingle::create(params)),
+                    "static" => kbd::effects::Static::create(params),
+                    "static_gradient" => kbd::effects::StaticGradient::create(params),
+                    "wave_gradient" => kbd::effects::WaveGradient::create(params),
+                    "breathing_single" => kbd::effects::BreathSingle::create(params),
                     _ => None,
                 };
 

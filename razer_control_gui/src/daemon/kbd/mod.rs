@@ -27,8 +27,8 @@ pub struct EffectSave {
 /// in order to create an animation of some description on the laptop's
 /// keyboard
 pub trait Effect: Send + Sync {
-    /// Returns a new instance of an Effect
-    fn create(args: Vec<u8>) -> Box<dyn Effect>
+    /// Returns a new instance of an Effect, or `None` if the parameters are invalid
+    fn create(args: Vec<u8>) -> Option<Box<dyn Effect>>
     where
         Self: Sized;
     /// Updates the keyboard, returning the current state of the keyboard
@@ -76,11 +76,15 @@ impl EffectLayer {
     }
 
     fn from_save(json: serde_json::Value) -> Option<EffectLayer> {
-        if json["key_mask"].is_null() || json["name"].is_null() || json["args"].is_null() {
-            eprintln!("Missing data for effect!");
+        let parsed = (
+            Vec::<bool>::deserialize(&json["key_mask"]),
+            String::deserialize(&json["name"]),
+            Vec::<u8>::deserialize(&json["args"]),
+        );
+        let (Ok(key_mask), Ok(name), Ok(args)) = parsed else {
+            eprintln!("Missing or invalid data for effect!");
             return None;
-        }
-        let key_mask: Vec<bool> = serde_json::from_value(json["key_mask"].clone()).unwrap();
+        };
         if key_mask.len() != 90 {
             eprintln!(
                 "Invalid key count effect. Expected 90, found {}",
@@ -88,24 +92,22 @@ impl EffectLayer {
             );
             return None;
         }
-        let name: String = serde_json::from_value(json["name"].clone()).unwrap();
-        let args: Vec<u8> = serde_json::from_value(json["args"].clone()).unwrap();
 
-        let effect: Option<Box<dyn Effect>> = match name.as_str() {
-            "Static" => Some(effects::Static::create(args)),
-            "Wave Gradient" => Some(effects::WaveGradient::create(args)),
-            "Breathing Single" => Some(effects::BreathSingle::create(args)),
-            "Static Gradient" => Some(effects::StaticGradient::create(args)),
-            _ => None,
+        let effect = match name.as_str() {
+            "Static" => effects::Static::create(args),
+            "Wave Gradient" => effects::WaveGradient::create(args),
+            "Breathing Single" => effects::BreathSingle::create(args),
+            "Static Gradient" => effects::StaticGradient::create(args),
+            _ => {
+                eprintln!("Effect failed to load. Invalid name: {}", name);
+                return None;
+            }
         };
-        if effect.is_none() {
-            eprintln!("Effect failed to load. Invalid name: {}", name);
+        let Some(effect) = effect else {
+            eprintln!("Effect failed to load. Invalid parameters for {}", name);
             return None;
-        }
-        Some(EffectLayer {
-            key_mask,
-            effect: effect.unwrap(),
-        })
+        };
+        Some(EffectLayer { key_mask, effect })
     }
 
     pub fn get_state(&mut self) -> Vec<u8> {
@@ -176,12 +178,12 @@ impl EffectManager {
         save_json
     }
 
-    pub fn load_from_save(&mut self, mut json: serde_json::Value) {
-        if json["effects"].is_null() {
+    pub fn load_from_save(&mut self, json: serde_json::Value) {
+        let Some(effects) = json["effects"].as_array() else {
             eprintln!("Invalid json. No effects field!");
             return;
-        }
-        for e in json["effects"].as_array_mut().unwrap() {
+        };
+        for e in effects {
             if let Some(x) = EffectLayer::from_save(e.clone()) {
                 self.layers.push(x);
             } else {
@@ -193,9 +195,11 @@ impl EffectManager {
     pub fn get_map(&mut self, layer_id: i32) -> Vec<u8> {
         if layer_id < 0 {
             // Requesting global layer
-            self.render_board.get_curr_state()
-        } else {
-            self.layers[layer_id as usize].get_state()
+            return self.render_board.get_curr_state();
         }
+        self.layers
+            .get_mut(layer_id as usize)
+            .map(|l| l.get_state())
+            .unwrap_or_default()
     }
 }
