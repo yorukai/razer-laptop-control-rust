@@ -296,6 +296,10 @@ pub fn start_shutdown_task() -> JoinHandle<()> {
 }
 
 fn handle_data(mut stream: UnixStream) {
+    // A client that connects and stays silent must not block the daemon.
+    let timeout = Some(time::Duration::from_secs(2));
+    let _ = stream.set_read_timeout(timeout);
+    let _ = stream.set_write_timeout(timeout);
     let mut buffer = [0u8; 4096];
     if stream.read(&mut buffer).is_err() {
         return;

@@ -78,13 +78,17 @@ pub fn try_bind() -> std::io::Result<UnixStream> {
 #[allow(dead_code)]
 pub fn create() -> Option<UnixListener> {
     if std::fs::metadata(SOCKET_PATH).is_ok() {
-        eprintln!("UNIX Socket already exists. Is another daemon running?");
-        return None;
+        if UnixStream::connect(SOCKET_PATH).is_ok() {
+            eprintln!("UNIX Socket already exists. Is another daemon running?");
+            return None;
+        }
+        // Nothing listens on it: a daemon that was killed left it behind.
+        let _ = std::fs::remove_file(SOCKET_PATH);
     }
     if let Ok(listener) = UnixListener::bind(SOCKET_PATH) {
-        let mut perms = std::fs::metadata(SOCKET_PATH).unwrap().permissions();
-        perms.set_readonly(false);
-        if std::fs::set_permissions(SOCKET_PATH, perms).is_err() {
+        use std::os::unix::fs::PermissionsExt;
+        // Only the owner may control the hardware.
+        if std::fs::set_permissions(SOCKET_PATH, std::fs::Permissions::from_mode(0o600)).is_err() {
             eprintln!("Could not set socket permissions");
             return None;
         }
