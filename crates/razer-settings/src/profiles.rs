@@ -423,8 +423,11 @@ impl Profile {
         if has_battery_optimizer {
             ok &= self.apply_battery();
         }
+        // The daemon keeps the cooling pad settings while the pad is unplugged and applies them
+        // when it is connected again, so they are always sent, but only count when the pad is there.
+        let pad_ok = self.apply_cooling_pad();
         if cooling_pad_present {
-            ok &= self.apply_cooling_pad();
+            ok &= pad_ok;
         }
         ok
     }
