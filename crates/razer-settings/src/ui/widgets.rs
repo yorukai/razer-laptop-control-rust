@@ -72,7 +72,11 @@ pub fn heading_with_hint(title: &str, hint: Option<(&str, &str)>) -> Element {
 }
 
 /// A pill of options, one of them filled green ("Low | Medium | High").
-pub fn segmented(options: &[&str], selected: usize, on_select: impl Fn(usize) + 'static) -> Element {
+pub fn segmented(
+    options: &[&str],
+    selected: usize,
+    on_select: impl Fn(usize) + 'static,
+) -> Element {
     let on_select = Rc::new(on_select);
     let items: Vec<Element> = options
         .iter()
@@ -97,7 +101,12 @@ pub fn segmented(options: &[&str], selected: usize, on_select: impl Fn(usize) + 
 }
 
 /// Like `segmented`, but with equal fixed-width options filling a fixed total width.
-pub fn segmented_fill(options: &[&str], selected: usize, width: f64, on_select: impl Fn(usize) + 'static) -> Element {
+pub fn segmented_fill(
+    options: &[&str],
+    selected: usize,
+    width: f64,
+    on_select: impl Fn(usize) + 'static,
+) -> Element {
     let on_select = Rc::new(on_select);
     let item_width = (width - 8.0) / options.len() as f64;
     let items: Vec<Element> = options
@@ -132,7 +141,12 @@ pub fn switch(checked: bool, enabled: bool, on_change: impl Fn(bool) + 'static) 
 }
 
 /// A green heading followed by a switch ("FAN CONTROL (on)").
-pub fn toggle_title(title: &str, checked: bool, enabled: bool, on_change: impl Fn(bool) + 'static) -> Element {
+pub fn toggle_title(
+    title: &str,
+    checked: bool,
+    enabled: bool,
+    on_change: impl Fn(bool) + 'static,
+) -> Element {
     rsx! {
         StackPanel { orientation: Orientation::Horizontal, spacing: 14.0,
             {section_title(title)}
@@ -141,7 +155,12 @@ pub fn toggle_title(title: &str, checked: bool, enabled: bool, on_change: impl F
     }
 }
 
-pub fn checkbox(label: &str, note: Option<&str>, checked: bool, on_change: impl Fn(bool) + 'static) -> Element {
+pub fn checkbox(
+    label: &str,
+    note: Option<&str>,
+    checked: bool,
+    on_change: impl Fn(bool) + 'static,
+) -> Element {
     rsx! {
         Grid { column_definitions: "Auto,*", margin: (0.0, 6.0, 0.0, 6.0), background: TRANSPARENT, cursor: hand(), on_tapped: move |_| on_change(!checked),
             Border { width: 22.0, height: 22.0, corner_radius: 3.0, background: if checked { accent() } else { FIELD }, border_brush: if checked { accent() } else { BORDER }, border_thickness: 1.0,
@@ -183,7 +202,12 @@ pub fn ac_tabs(plugged: bool, on_select: impl Fn(bool) + 'static) -> Element {
 }
 
 /// A selectable card with a glyph above a label (Balanced, Silent, ...).
-pub fn mode_card(label: &str, glyph: &str, selected: bool, on_click: impl Fn() + 'static) -> Element {
+pub fn mode_card(
+    label: &str,
+    glyph: &str,
+    selected: bool,
+    on_click: impl Fn() + 'static,
+) -> Element {
     let ring = if selected { accent() } else { TEXT };
     rsx! {
         Border { key: label, background: if selected { CARD_SELECTED } else { CARD }, border_brush: if selected { accent() } else { BORDER }, border_thickness: 1.0, min_height: 90.0, margin: 0.0,
@@ -250,8 +274,17 @@ pub fn hyperboost_card(selected: bool, on_click: impl Fn() + 'static) -> Element
 }
 
 /// A flat text button in the Synapse style.
-pub fn flat_button(label: &str, primary: bool, enabled: bool, on_click: impl Fn() + 'static) -> Element {
-    let (background, foreground) = if primary { (accent(), "#000000") } else { ("#4A4A4A", TEXT) };
+pub fn flat_button(
+    label: &str,
+    primary: bool,
+    enabled: bool,
+    on_click: impl Fn() + 'static,
+) -> Element {
+    let (background, foreground) = if primary {
+        (accent(), "#000000")
+    } else {
+        ("#4A4A4A", TEXT)
+    };
     rsx! {
         Button { background: background, foreground: foreground, corner_radius: 3.0, padding: (18.0, 7.0), is_enabled: enabled,
             on_click: move |_| on_click(),
@@ -280,7 +313,14 @@ pub fn value_badge(text: impl Into<String>) -> Element {
 }
 
 /// A slider that reports the new value as an integer, ignoring changes the caller already knows.
-pub fn int_slider(value: i32, min: i32, max: i32, step: i32, enabled: bool, on_change: impl Fn(i32) + 'static) -> Element {
+pub fn int_slider(
+    value: i32,
+    min: i32,
+    max: i32,
+    step: i32,
+    enabled: bool,
+    on_change: impl Fn(i32) + 'static,
+) -> Element {
     rsx! {
         Slider { minimum: f64::from(min), maximum: f64::from(max), value: f64::from(value), small_change: f64::from(step),
             tick_frequency: f64::from(step), is_snap_to_tick_enabled: true, is_enabled: enabled,
@@ -290,7 +330,16 @@ pub fn int_slider(value: i32, min: i32, max: i32, step: i32, enabled: bool, on_c
 }
 
 /// A slider with a value badge above the thumb, "OFF" and "BRIGHT"-style captions below.
-pub fn badge_slider(value: i32, min: i32, max: i32, step: i32, enabled: bool, low: &str, high: &str, on_change: impl Fn(i32) + 'static) -> Element {
+pub fn badge_slider(
+    value: i32,
+    min: i32,
+    max: i32,
+    step: i32,
+    enabled: bool,
+    low: &str,
+    high: &str,
+    on_change: impl Fn(i32) + 'static,
+) -> Element {
     const WIDTH: f64 = 520.0;
     let fraction = f64::from(value - min) / f64::from((max - min).max(1));
     let badge_left = (fraction * (WIDTH - 20.0) - 12.0).max(0.0);
@@ -332,8 +381,16 @@ fn fan_track(lo: i32, hi: i32) -> Element {
             let t = (index as f64 + 0.5) / SEGMENTS as f64;
             let rpm = f64::from(FAN_MIN_RPM) + t * span;
             let inside = rpm >= f64::from(lo) && rpm <= f64::from(hi);
-            let color = if t < 0.5 { blend(LOW, MID, t * 2.0) } else { blend(MID, HIGH, (t - 0.5) * 2.0) };
-            let color = if inside { color } else { blend(parse_hex(&color).unwrap_or(DIM), DIM, 0.8) };
+            let color = if t < 0.5 {
+                blend(LOW, MID, t * 2.0)
+            } else {
+                blend(MID, HIGH, (t - 0.5) * 2.0)
+            };
+            let color = if inside {
+                color
+            } else {
+                blend(parse_hex(&color).unwrap_or(DIM), DIM, 0.8)
+            };
             rsx! { Border { key: index, Grid.column: index as i32, background: color.as_str() } }
         })
         .collect();
@@ -346,7 +403,14 @@ fn fan_track(lo: i32, hi: i32) -> Element {
 
 /// A fan speed slider over the full rpm range whose thumb can move only inside `lo..=hi`.
 /// The value is committed when the thumb is released.
-pub fn fan_slider(drag: Signal<Option<Slide>>, value: i32, lo: i32, hi: i32, enabled: bool, on_commit: impl Fn(i32) + Clone + 'static) -> Element {
+pub fn fan_slider(
+    drag: Signal<Option<Slide>>,
+    value: i32,
+    lo: i32,
+    hi: i32,
+    enabled: bool,
+    on_commit: impl Fn(i32) + Clone + 'static,
+) -> Element {
     let shown = drag.get().map_or(f64::from(value), |d| d.value);
     let usable = FAN_SLIDER_WIDTH - THUMB;
     let span = f64::from(FAN_MAX_RPM - FAN_MIN_RPM);

@@ -69,7 +69,11 @@ pub enum CurvePreset {
 }
 
 impl CurvePreset {
-    pub const ALL: [CurvePreset; 3] = [CurvePreset::Quiet, CurvePreset::Balanced, CurvePreset::Performance];
+    pub const ALL: [CurvePreset; 3] = [
+        CurvePreset::Quiet,
+        CurvePreset::Balanced,
+        CurvePreset::Performance,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -149,7 +153,11 @@ pub fn curve_rpm_at(curve: &[u16; 7], temp: f64) -> i32 {
 impl PowerSettings {
     /// The rpm to send to the daemon: 0 for automatic control.
     pub fn effective_fan_rpm(&self) -> i32 {
-        if self.fan_enabled { self.fan_rpm } else { 0 }
+        if self.fan_enabled {
+            self.fan_rpm
+        } else {
+            0
+        }
     }
 
     /// The daemon cannot control the fan in its custom mode.
@@ -207,7 +215,11 @@ pub struct KeyboardSettings {
 
 impl Default for KeyboardSettings {
     fn default() -> Self {
-        Self { effect: EffectKind::Static, color1: [0, 255, 0], color2: [0, 0, 255] }
+        Self {
+            effect: EffectKind::Static,
+            color1: [0, 255, 0],
+            color2: [0, 0, 255],
+        }
     }
 }
 
@@ -233,7 +245,10 @@ pub struct BatterySettings {
 
 impl Default for BatterySettings {
     fn default() -> Self {
-        Self { health_optimizer: false, threshold: 80 }
+        Self {
+            health_optimizer: false,
+            threshold: 80,
+        }
     }
 }
 
@@ -267,7 +282,11 @@ impl Default for CoolingPadSettings {
             fan_rpm: FanPreset::Medium.default_rpm(),
             fan_rpms: FanPreset::ALL.map(|p| p.default_rpm()),
             curve_preset: CurvePreset::Balanced,
-            curves: [CurvePreset::Quiet.default_curve(), CurvePreset::Balanced.default_curve(), CurvePreset::Performance.default_curve()],
+            curves: [
+                CurvePreset::Quiet.default_curve(),
+                CurvePreset::Balanced.default_curve(),
+                CurvePreset::Performance.default_curve(),
+            ],
             curve_sensor: Sensor::Cpu,
             effect: "off".into(),
             color: [0, 255, 0],
@@ -343,7 +362,10 @@ impl Profile {
 
     /// Reads the current state of the daemon into a new profile.
     pub fn from_daemon(name: &str) -> Profile {
-        let mut profile = Profile { name: name.into(), ..Profile::default() };
+        let mut profile = Profile {
+            name: name.into(),
+            ..Profile::default()
+        };
         for plugged_in in [true, false] {
             let ac = daemon::ac_index(plugged_in);
             let power = profile.power_mut(plugged_in);
@@ -369,7 +391,10 @@ impl Profile {
             }
         }
         if let Some((on, threshold)) = daemon::get_bho() {
-            profile.battery = BatterySettings { health_optimizer: on, threshold };
+            profile.battery = BatterySettings {
+                health_optimizer: on,
+                threshold,
+            };
         }
         profile
     }
@@ -378,7 +403,11 @@ impl Profile {
         let ac = daemon::ac_index(plugged_in);
         let power = self.power(plugged_in);
         // HyperBoost needs the cooling pad's power budget, so it is never used on battery.
-        let mode = if !plugged_in && power.mode == POWER_MODE_HYPERBOOST { 0 } else { power.mode };
+        let mode = if !plugged_in && power.mode == POWER_MODE_HYPERBOOST {
+            0
+        } else {
+            power.mode
+        };
         let mut ok = daemon::set_power(ac, mode, power.cpu_boost, power.gpu_boost);
         ok &= daemon::set_fan_rpm(ac, power.effective_fan_rpm());
         ok &= daemon::set_brightness(ac, power.brightness);
@@ -392,7 +421,10 @@ impl Profile {
 
     pub fn apply_cooling_pad(&self) -> bool {
         let mut ok = daemon::set_cooling_pad_fan(self.cooling_pad.effective_fan_rpm());
-        ok &= daemon::set_cooling_pad_effect(&self.cooling_pad.effect, self.cooling_pad.effect_params());
+        ok &= daemon::set_cooling_pad_effect(
+            &self.cooling_pad.effect,
+            self.cooling_pad.effect_params(),
+        );
         ok
     }
 
@@ -420,13 +452,18 @@ pub struct ProfileStore {
 
 impl Default for ProfileStore {
     fn default() -> Self {
-        Self { active: "Default".into(), profiles: vec![Profile::default()] }
+        Self {
+            active: "Default".into(),
+            profiles: vec![Profile::default()],
+        }
     }
 }
 
 impl ProfileStore {
     fn path() -> PathBuf {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
         home.join(PROFILES_FILE)
     }
 
@@ -460,7 +497,11 @@ impl ProfileStore {
     }
 
     pub fn active_profile_mut(&mut self) -> &mut Profile {
-        let index = self.profiles.iter().position(|p| p.name == self.active).unwrap_or(0);
+        let index = self
+            .profiles
+            .iter()
+            .position(|p| p.name == self.active)
+            .unwrap_or(0);
         &mut self.profiles[index]
     }
 
@@ -510,9 +551,15 @@ impl ProfileStore {
         if self.profiles.len() <= 1 {
             return false;
         }
-        let index = self.profiles.iter().position(|p| p.name == self.active).unwrap_or(0);
+        let index = self
+            .profiles
+            .iter()
+            .position(|p| p.name == self.active)
+            .unwrap_or(0);
         self.profiles.remove(index);
-        self.active = self.profiles[index.min(self.profiles.len() - 1)].name.clone();
+        self.active = self.profiles[index.min(self.profiles.len() - 1)]
+            .name
+            .clone();
         true
     }
 }

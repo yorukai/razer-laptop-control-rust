@@ -11,11 +11,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use ferroui_base::CornerRadius;
 use ferroui_base::layout::{HorizontalAlignment, Orientation, VerticalAlignment};
 use ferroui_base::media::FontWeight;
 use ferroui_base::styling::ThemeVariant;
 use ferroui_base::threading::{DispatcherPriority, DispatcherTimer};
+use ferroui_base::CornerRadius;
 use ferroui_controls::primitives::SelectingItemsControl;
 use ferroui_view::prelude::*;
 use service::SupportedDevice;
@@ -41,8 +41,11 @@ pub struct DeviceInfo {
 impl DeviceInfo {
     fn detect() -> DeviceInfo {
         let name = daemon::device_name();
-        let known: Vec<SupportedDevice> = serde_json::from_str(&service::get_device_data()).unwrap_or_default();
-        let entry = name.as_ref().and_then(|n| known.iter().find(|d| &d.name == n));
+        let known: Vec<SupportedDevice> =
+            serde_json::from_str(&service::get_device_data()).unwrap_or_default();
+        let entry = name
+            .as_ref()
+            .and_then(|n| known.iter().find(|d| &d.name == n));
         DeviceInfo {
             name: name.clone().unwrap_or_else(|| "No device connected".into()),
             can_boost: entry.is_some_and(|d| d.can_boost()),
@@ -70,12 +73,21 @@ impl AppState {
         let daemon_ok = daemon::is_running();
         let device = DeviceInfo::detect();
         let store = ProfileStore::load().unwrap_or_else(|| {
-            let store = ProfileStore { active: "Default".into(), profiles: vec![Profile::from_daemon("Default")] };
+            let store = ProfileStore {
+                active: "Default".into(),
+                profiles: vec![Profile::from_daemon("Default")],
+            };
             let _ = store.save();
             store
         });
         let pad = daemon::get_cooling_pad().unwrap_or_default();
-        AppState { store, device, daemon_ok, pad, settings: AppSettings::load() }
+        AppState {
+            store,
+            device,
+            daemon_ok,
+            pad,
+            settings: AppSettings::load(),
+        }
     }
 
     pub fn apply_by_name(&self, name: &str) -> bool {
@@ -90,7 +102,14 @@ impl AppState {
 
     pub fn print_profiles(&self) {
         for name in self.store.names() {
-            println!("{}{name}", if name == self.store.active { "* " } else { "  " });
+            println!(
+                "{}{name}",
+                if name == self.store.active {
+                    "* "
+                } else {
+                    "  "
+                }
+            );
         }
     }
 }
@@ -154,7 +173,10 @@ impl Ctx {
             }
         });
         let profile = self.store.get_untracked().active_profile().clone();
-        profile.apply_all(self.device.has_battery_optimizer, self.pad.get_untracked().present);
+        profile.apply_all(
+            self.device.has_battery_optimizer,
+            self.pad.get_untracked().present,
+        );
         self.daemon_ok.set(daemon::is_running());
         crate::tray::refresh();
     }
@@ -174,15 +196,25 @@ impl Ctx {
         if running && !was_running {
             // The daemon restarted and lost its state, so write the active profile back.
             let profile = self.store.get_untracked().active_profile().clone();
-            profile.apply_all(self.device.has_battery_optimizer, self.pad.get_untracked().present);
+            profile.apply_all(
+                self.device.has_battery_optimizer,
+                self.pad.get_untracked().present,
+            );
             last_rpm.set(0);
         }
-        let pad = self.store.get_untracked().active_profile().cooling_pad.clone();
+        let pad = self
+            .store
+            .get_untracked()
+            .active_profile()
+            .cooling_pad
+            .clone();
         let curve_active = self.pad.get_untracked().present && pad.fan_enabled && pad.fan_curve;
         if !curve_active && self.page.get_untracked() != Page::CoolingPad {
             return;
         }
-        let Some(temp) = sensors::read(pad.curve_sensor) else { return };
+        let Some(temp) = sensors::read(pad.curve_sensor) else {
+            return;
+        };
         self.temp.set_if_changed(Some(temp));
         if !curve_active {
             return;
@@ -435,14 +467,39 @@ fn ProfileBar() -> Element {
 
     let mut nav: Vec<Element> = Vec::new();
     if page.is_system() {
-        nav.push(nav_pill(&ctx, "PERFORMANCE", page == Page::Performance, Page::Performance));
-        nav.push(nav_pill(&ctx, "LIGHTING", page == Page::Lighting, Page::Lighting));
+        nav.push(nav_pill(
+            &ctx,
+            "PERFORMANCE",
+            page == Page::Performance,
+            Page::Performance,
+        ));
+        nav.push(nav_pill(
+            &ctx,
+            "LIGHTING",
+            page == Page::Lighting,
+            Page::Lighting,
+        ));
         if ctx.device.has_battery_optimizer {
-            nav.push(nav_pill(&ctx, "BATTERY", page == Page::Battery, Page::Battery));
+            nav.push(nav_pill(
+                &ctx,
+                "BATTERY",
+                page == Page::Battery,
+                Page::Battery,
+            ));
         }
     } else if page.is_settings() {
-        nav.push(nav_pill(&ctx, "APP", page == Page::SettingsApp, Page::SettingsApp));
-        nav.push(nav_pill(&ctx, "GENERAL", page == Page::SettingsGeneral, Page::SettingsGeneral));
+        nav.push(nav_pill(
+            &ctx,
+            "APP",
+            page == Page::SettingsApp,
+            Page::SettingsApp,
+        ));
+        nav.push(nav_pill(
+            &ctx,
+            "GENERAL",
+            page == Page::SettingsGeneral,
+            Page::SettingsGeneral,
+        ));
     }
 
     rsx! {

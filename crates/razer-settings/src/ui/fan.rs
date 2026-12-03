@@ -43,14 +43,22 @@ fn rpm_y(rpm: f64) -> f64 {
 
 fn show_speed(rpm: f64, percent: bool) -> String {
     if percent {
-        format!("{}%", ((rpm - f64::from(FAN_MIN_RPM)) / RPM_SPAN * 100.0).round() as i32)
+        format!(
+            "{}%",
+            ((rpm - f64::from(FAN_MIN_RPM)) / RPM_SPAN * 100.0).round() as i32
+        )
     } else {
         format!("{} RPM", rpm.round() as i32)
     }
 }
 
 fn show_temp(celsius: f64, fahrenheit: bool) -> i32 {
-    (if fahrenheit { celsius * 1.8 + 32.0 } else { celsius }).round() as i32
+    (if fahrenheit {
+        celsius * 1.8 + 32.0
+    } else {
+        celsius
+    })
+    .round() as i32
 }
 
 fn line(x: f64, y: f64, w: f64, h: f64, color: &str) -> Element {
@@ -61,7 +69,13 @@ fn label(text: String, x: f64, y: f64) -> Element {
     rsx! { TextBlock { Canvas.left: x, Canvas.top: y, text: text, foreground: TEXT, font_size: 12.0 } }
 }
 
-fn curve_chart(ctx: &Ctx, curve: [u16; 7], drag: Signal<Option<CurveDrag>>, hover: Signal<Option<usize>>, enabled: bool) -> Element {
+fn curve_chart(
+    ctx: &Ctx,
+    curve: [u16; 7],
+    drag: Signal<Option<CurveDrag>>,
+    hover: Signal<Option<usize>>,
+    enabled: bool,
+) -> Element {
     let app = ctx.settings.get();
     let (fahrenheit, percent) = (app.fahrenheit, app.fan_percent);
     let shown = drag.get().map_or(curve, |d| d.curve);
@@ -70,26 +84,46 @@ fn curve_chart(ctx: &Ctx, curve: [u16; 7], drag: Signal<Option<CurveDrag>>, hove
     for i in 0..5 {
         let rpm = f64::from(FAN_MIN_RPM) + RPM_SPAN * f64::from(i) / 4.0;
         parts.push(line(PLOT_L, rpm_y(rpm), PLOT_W, 1.0, DIVIDER));
-        let axis = if percent { format!("{}%", ((rpm - f64::from(FAN_MIN_RPM)) / RPM_SPAN * 100.0).round() as i32) } else { format!("{}", rpm.round() as i32) };
+        let axis = if percent {
+            format!(
+                "{}%",
+                ((rpm - f64::from(FAN_MIN_RPM)) / RPM_SPAN * 100.0).round() as i32
+            )
+        } else {
+            format!("{}", rpm.round() as i32)
+        };
         parts.push(label(axis, 4.0, rpm_y(rpm) - 8.0));
     }
     for i in 0..13 {
         let temp = 40.0 + 5.0 * f64::from(i);
         parts.push(line(temp_x(temp), PLOT_T, 1.0, PLOT_H, DIVIDER));
-        parts.push(label(format!("{}°", show_temp(temp, fahrenheit)), temp_x(temp) - 12.0, PLOT_T + PLOT_H + 6.0));
+        parts.push(label(
+            format!("{}°", show_temp(temp, fahrenheit)),
+            temp_x(temp) - 12.0,
+            PLOT_T + PLOT_H + 6.0,
+        ));
     }
     if let Some(live) = ctx.temp.get() {
         parts.push(line(temp_x(live), PLOT_T, 1.0, PLOT_H, TEXT_DIM));
-        parts.push(label(format!("{}°", show_temp(live, fahrenheit)), temp_x(live) - 12.0, 0.0));
+        parts.push(label(
+            format!("{}°", show_temp(live, fahrenheit)),
+            temp_x(live) - 12.0,
+            0.0,
+        ));
     }
 
-    let points = Points::from_items(
-        shown.iter().enumerate().map(|(i, rpm)| Point { x: temp_x(f64::from(CURVE_TEMPS[i])), y: rpm_y(f64::from(*rpm)) }),
-    );
+    let points = Points::from_items(shown.iter().enumerate().map(|(i, rpm)| Point {
+        x: temp_x(f64::from(CURVE_TEMPS[i])),
+        y: rpm_y(f64::from(*rpm)),
+    }));
     parts.push(rsx! { Polyline { points: Some(points), stroke: accent(), stroke_thickness: 2.0 } });
 
     for (i, rpm) in shown.iter().enumerate() {
-        let (x, y, rpm) = (temp_x(f64::from(CURVE_TEMPS[i])), rpm_y(f64::from(*rpm)), f64::from(*rpm));
+        let (x, y, rpm) = (
+            temp_x(f64::from(CURVE_TEMPS[i])),
+            rpm_y(f64::from(*rpm)),
+            f64::from(*rpm),
+        );
         parts.push(rsx! {
             Ellipse { key: i, Canvas.left: x - DOT / 2.0, Canvas.top: y - DOT / 2.0, width: DOT, height: DOT, fill: accent(),
                 cursor: if enabled { Some(hand()) } else { None },
@@ -107,8 +141,15 @@ fn curve_chart(ctx: &Ctx, curve: [u16; 7], drag: Signal<Option<CurveDrag>>, hove
 
     let tip_index = drag.get().map(|d| d.index).or(hover.get());
     if let Some(i) = tip_index {
-        let (x, y) = (temp_x(f64::from(CURVE_TEMPS[i])), rpm_y(f64::from(shown[i])));
-        let text = format!("{}  ·  {}°", show_speed(f64::from(shown[i]), percent), show_temp(f64::from(CURVE_TEMPS[i]), fahrenheit));
+        let (x, y) = (
+            temp_x(f64::from(CURVE_TEMPS[i])),
+            rpm_y(f64::from(shown[i])),
+        );
+        let text = format!(
+            "{}  ·  {}°",
+            show_speed(f64::from(shown[i]), percent),
+            show_temp(f64::from(CURVE_TEMPS[i]), fahrenheit)
+        );
         let left = (x - 52.0).clamp(0.0, CHART_W - 120.0);
         let top = if y < 40.0 { y + 12.0 } else { y - 36.0 };
         parts.push(rsx! {
@@ -258,7 +299,10 @@ pub fn PadFanCard() -> Element {
         }
     } else {
         let (lo, hi) = power.fan_preset.range();
-        let selected = FanPreset::ALL.iter().position(|p| *p == power.fan_preset).unwrap_or(1);
+        let selected = FanPreset::ALL
+            .iter()
+            .position(|p| *p == power.fan_preset)
+            .unwrap_or(1);
         rsx! {
             StackPanel { spacing: 18.0,
                 Grid { column_definitions: "Auto,Auto,*",

@@ -11,7 +11,15 @@ fn pt(cx: f64, cy: f64, r: f64, angle: f64) -> (f64, f64) {
 }
 
 fn circle(cx: f64, cy: f64, r: f64) -> String {
-    format!("M{:.2} {:.2} A{r} {r} 0 1 1 {:.2} {:.2} A{r} {r} 0 1 1 {:.2} {:.2} Z", cx - r, cy, cx + r, cy, cx - r, cy)
+    format!(
+        "M{:.2} {:.2} A{r} {r} 0 1 1 {:.2} {:.2} A{r} {r} 0 1 1 {:.2} {:.2} Z",
+        cx - r,
+        cy,
+        cx + r,
+        cy,
+        cx - r,
+        cy
+    )
 }
 
 fn ring() -> String {
@@ -37,14 +45,33 @@ pub fn gauge() -> String {
 /// Ring with a solid turbine inside. The "F:" prefix makes `icon` fill it.
 pub fn silent() -> String {
     let (cx, cy) = (12.0, 12.0);
-    let reverse = |r: f64| format!("M{:.2} {cy} A{r} {r} 0 1 0 {:.2} {cy} A{r} {r} 0 1 0 {:.2} {cy} Z ", cx - r, cx + r, cx - r);
-    format!("F:{} {} {}", circle(cx, cy, 10.6), reverse(9.6), wedges(cx, cy, 5.5))
+    let reverse = |r: f64| {
+        format!(
+            "M{:.2} {cy} A{r} {r} 0 1 0 {:.2} {cy} A{r} {r} 0 1 0 {:.2} {cy} Z ",
+            cx - r,
+            cx + r,
+            cx - r
+        )
+    };
+    format!(
+        "F:{} {} {}",
+        circle(cx, cy, 10.6),
+        reverse(9.6),
+        wedges(cx, cy, 5.5)
+    )
 }
 
 /// Ring with a speed arc that thickens towards the needle.
 pub fn turbo() -> String {
     let (cx, cy) = (12.0, 12.3);
-    let reverse = |r: f64| format!("M{:.2} 12 A{r} {r} 0 1 0 {:.2} 12 A{r} {r} 0 1 0 {:.2} 12 Z ", 12.0 - r, 12.0 + r, 12.0 - r);
+    let reverse = |r: f64| {
+        format!(
+            "M{:.2} 12 A{r} {r} 0 1 0 {:.2} 12 A{r} {r} 0 1 0 {:.2} 12 Z ",
+            12.0 - r,
+            12.0 + r,
+            12.0 - r
+        )
+    };
     let steps = 28;
     let (start, end) = (165.0_f64.to_radians(), 385.0_f64.to_radians());
     let mut outer = Vec::new();
@@ -55,7 +82,13 @@ pub fn turbo() -> String {
         outer.push(pt(cx, cy, 7.9, a));
         inner.push(pt(cx, cy, 7.9 - (0.5 + 2.4 * t * t), a));
     }
-    let mut d = format!("F:{} {} M{:.2} {:.2} ", circle(12.0, 12.0, 10.6), reverse(10.0), outer[0].0, outer[0].1);
+    let mut d = format!(
+        "F:{} {} M{:.2} {:.2} ",
+        circle(12.0, 12.0, 10.6),
+        reverse(10.0),
+        outer[0].0,
+        outer[0].1
+    );
     for p in outer.iter().skip(1).chain(inner.iter().rev()) {
         d.push_str(&format!("L{:.2} {:.2} ", p.0, p.1));
     }
@@ -70,9 +103,15 @@ pub fn custom() -> String {
     let mut d = format!("{} ", ring());
     for k in 0..teeth {
         let a = step * k as f64;
-        for (i, (r, off)) in [(4.1, -0.3), (5.6, -0.2), (5.6, 0.2), (4.1, 0.3)].into_iter().enumerate() {
+        for (i, (r, off)) in [(4.1, -0.3), (5.6, -0.2), (5.6, 0.2), (4.1, 0.3)]
+            .into_iter()
+            .enumerate()
+        {
             let (x, y) = pt(12.0, 12.0, r, a + off);
-            d.push_str(&format!("{}{x:.2} {y:.2} ", if k == 0 && i == 0 { "M" } else { "L" }));
+            d.push_str(&format!(
+                "{}{x:.2} {y:.2} ",
+                if k == 0 && i == 0 { "M" } else { "L" }
+            ));
         }
     }
     d.push_str("Z ");
@@ -131,7 +170,13 @@ pub fn fan() -> String {
 /// Solid turbine with wavy sound lines on the right-hand side.
 pub fn fan_waves() -> String {
     let wave = |y: f64| format!("M22.5 {y} Q24.5 {} 26.5 {y} T30.5 {y} ", y - 2.0);
-    format!("{} {} {} {}", wedges(10.0, 12.0, 9.0), wave(7.0), wave(12.0), wave(17.0))
+    format!(
+        "{} {} {} {}",
+        wedges(10.0, 12.0, 9.0),
+        wave(7.0),
+        wave(12.0),
+        wave(17.0)
+    )
 }
 
 pub fn laptop() -> String {

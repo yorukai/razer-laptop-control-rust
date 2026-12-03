@@ -55,7 +55,12 @@ pub fn get_power(ac: usize) -> Option<PowerState> {
 
 pub fn set_power(ac: usize, mode: u8, cpu: u8, gpu: u8) -> bool {
     matches!(
-        send(DaemonCommand::SetPowerMode { ac, pwr: mode, cpu, gpu }),
+        send(DaemonCommand::SetPowerMode {
+            ac,
+            pwr: mode,
+            cpu,
+            gpu
+        }),
         Some(DaemonResponse::SetPowerMode { result: true })
     )
 }
@@ -104,7 +109,10 @@ pub fn set_logo(ac: usize, logo_state: u8) -> bool {
 
 pub fn set_effect(name: &str, params: Vec<u8>) -> bool {
     matches!(
-        send(DaemonCommand::SetEffect { name: name.into(), params }),
+        send(DaemonCommand::SetEffect {
+            name: name.into(),
+            params
+        }),
         Some(DaemonResponse::SetEffect { result: true })
     )
 }
@@ -133,9 +141,17 @@ pub struct CoolingPadState {
 
 pub fn get_cooling_pad() -> Option<CoolingPadState> {
     match send(DaemonCommand::GetCoolingPadState)? {
-        DaemonResponse::GetCoolingPadState { present, fan_rpm, effect, effect_params } => {
-            Some(CoolingPadState { present, fan_rpm, effect, effect_params })
-        }
+        DaemonResponse::GetCoolingPadState {
+            present,
+            fan_rpm,
+            effect,
+            effect_params,
+        } => Some(CoolingPadState {
+            present,
+            fan_rpm,
+            effect,
+            effect_params,
+        }),
         _ => None,
     }
 }
@@ -149,7 +165,10 @@ pub fn set_cooling_pad_fan(rpm: i32) -> bool {
 
 pub fn set_cooling_pad_effect(name: &str, params: Vec<u8>) -> bool {
     matches!(
-        send(DaemonCommand::SetCoolingPadEffect { name: name.into(), params }),
+        send(DaemonCommand::SetCoolingPadEffect {
+            name: name.into(),
+            params
+        }),
         Some(DaemonResponse::SetCoolingPadEffect { result: true })
     )
 }

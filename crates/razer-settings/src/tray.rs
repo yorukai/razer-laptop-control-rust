@@ -8,10 +8,13 @@ use ferroui_base::threading::{DispatcherPriority, DispatcherTimer};
 
 use ferroui_base::Ref;
 use ferroui_controls::{
-    Application, MenuItemToggleType, NativeMenu, NativeMenuItem, NativeMenuItemSeparator, TrayIcon, TrayIcons, Window, WindowIcon,
+    Application, MenuItemToggleType, NativeMenu, NativeMenuItem, NativeMenuItemSeparator, TrayIcon,
+    TrayIcons, Window, WindowIcon,
 };
 
-use crate::profiles::{CoolingPadSettings, CurvePreset, FanPreset, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST};
+use crate::profiles::{
+    CoolingPadSettings, CurvePreset, FanPreset, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST,
+};
 use crate::ui;
 
 const ICON: &[u8] = include_bytes!("../assets/tray.png");
@@ -51,10 +54,17 @@ pub fn install(window: &Ref<Window>) {
 
     if std::env::args().any(|a| a == "--minimized") {
         let hidden = window.clone();
-        DispatcherTimer::run_once(move || hidden.hide(), Duration::from_millis(50), DispatcherPriority::NORMAL).detach();
+        DispatcherTimer::run_once(
+            move || hidden.hide(),
+            Duration::from_millis(50),
+            DispatcherPriority::NORMAL,
+        )
+        .detach();
     }
 
-    let Some(app) = Application::current() else { return };
+    let Some(app) = Application::current() else {
+        return;
+    };
     let tray = TrayIcon::new();
     if let Ok(icon) = WindowIcon::from_stream(&mut &ICON[..]) {
         tray.set_icon(Some(icon));
@@ -103,7 +113,10 @@ pub fn install(window: &Ref<Window>) {
         item.click(move |_| {
             if let Some(ctx) = ui::current_ctx() {
                 let plugged = crate::sensors::ac_online().unwrap_or(true);
-                ctx.edit(|p| p.power_mut(plugged).mode = mode, |p| p.apply_power(plugged));
+                ctx.edit(
+                    |p| p.power_mut(plugged).mode = mode,
+                    |p| p.apply_power(plugged),
+                );
             }
             again();
         })
@@ -112,10 +125,20 @@ pub fn install(window: &Ref<Window>) {
         refreshers.borrow_mut().push(Box::new(move || {
             let Some(ctx) = ui::current_ctx() else { return };
             let plugged = crate::sensors::ac_online().unwrap_or(true);
-            let current = ctx.store.get_untracked().active_profile().power(plugged).mode;
+            let current = ctx
+                .store
+                .get_untracked()
+                .active_profile()
+                .power(plugged)
+                .mode;
             handle.set_is_checked(current == mode);
             if mode == POWER_MODE_HYPERBOOST {
-                handle.set_is_visible(plugged && (ctx.pad.get_untracked().present || ctx.settings.get_untracked().always_show_hyperboost || current == mode));
+                handle.set_is_visible(
+                    plugged
+                        && (ctx.pad.get_untracked().present
+                            || ctx.settings.get_untracked().always_show_hyperboost
+                            || current == mode),
+                );
             }
         }));
         mode_menu.add(item);
@@ -125,9 +148,16 @@ pub fn install(window: &Ref<Window>) {
     menu.add(modes);
 
     let pad_menu = NativeMenu::new();
-    let pad_item = |label: &str, radio: bool, edit: Rc<dyn Fn(&mut CoolingPadSettings)>, checked: Rc<dyn Fn(&CoolingPadSettings) -> bool>| {
+    let pad_item = |label: &str,
+                    radio: bool,
+                    edit: Rc<dyn Fn(&mut CoolingPadSettings)>,
+                    checked: Rc<dyn Fn(&CoolingPadSettings) -> bool>| {
         let item = NativeMenuItem::with_header(label);
-        item.set_toggle_type(if radio { MenuItemToggleType::Radio } else { MenuItemToggleType::CheckBox });
+        item.set_toggle_type(if radio {
+            MenuItemToggleType::Radio
+        } else {
+            MenuItemToggleType::CheckBox
+        });
         let again = refresh_all.clone();
         item.click(move |_| {
             if let Some(ctx) = ui::current_ctx() {
@@ -139,7 +169,9 @@ pub fn install(window: &Ref<Window>) {
         let handle = item.clone();
         refreshers.borrow_mut().push(Box::new(move || {
             let Some(ctx) = ui::current_ctx() else { return };
-            handle.set_is_checked(checked(&ctx.store.get_untracked().active_profile().cooling_pad));
+            handle.set_is_checked(checked(
+                &ctx.store.get_untracked().active_profile().cooling_pad,
+            ));
         }));
         item
     };
@@ -159,7 +191,8 @@ pub fn install(window: &Ref<Window>) {
                 pad.fan_enabled = true;
                 pad.fan_curve = false;
                 pad.fan_preset = preset;
-                pad.fan_rpm = pad.fan_rpms[preset.index()].clamp(preset.range().0, preset.range().1);
+                pad.fan_rpm =
+                    pad.fan_rpms[preset.index()].clamp(preset.range().0, preset.range().1);
             }),
             Rc::new(move |pad| !pad.fan_curve && pad.fan_preset == preset),
         ));

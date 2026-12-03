@@ -25,17 +25,28 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { always_show_hyperboost: false, fahrenheit: false, fan_percent: false, accent: crate::ui::theme::DEFAULT_ACCENT, custom_colors: Vec::new() }
+        Self {
+            always_show_hyperboost: false,
+            fahrenheit: false,
+            fan_percent: false,
+            accent: crate::ui::theme::DEFAULT_ACCENT,
+            custom_colors: Vec::new(),
+        }
     }
 }
 
 fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default()
 }
 
 impl AppSettings {
     pub fn load() -> AppSettings {
-        fs::read_to_string(home().join(SETTINGS_FILE)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+        fs::read_to_string(home().join(SETTINGS_FILE))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self) -> io::Result<()> {
@@ -43,7 +54,10 @@ impl AppSettings {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
-        fs::write(path, serde_json::to_string_pretty(self).map_err(io::Error::other)?)
+        fs::write(
+            path,
+            serde_json::to_string_pretty(self).map_err(io::Error::other)?,
+        )
     }
 }
 
@@ -53,7 +67,8 @@ pub fn autostart_enabled() -> bool {
 
 /// Rewrites an autostart entry made by an older version so it starts in the tray.
 pub fn ensure_autostart_minimized() {
-    let outdated = fs::read_to_string(home().join(AUTOSTART_FILE)).is_ok_and(|text| !text.contains("--minimized"));
+    let outdated = fs::read_to_string(home().join(AUTOSTART_FILE))
+        .is_ok_and(|text| !text.contains("--minimized"));
     if outdated {
         let _ = set_autostart(true);
     }
@@ -70,6 +85,8 @@ pub fn set_autostart(enabled: bool) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "razer-settings".into());
+    let exe = std::env::current_exe()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| "razer-settings".into());
     fs::write(path, format!("[Desktop Entry]\nType=Application\nName=BladeControl\nExec={exe} --minimized\nTerminal=false\n"))
 }

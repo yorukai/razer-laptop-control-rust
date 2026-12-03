@@ -42,11 +42,20 @@ impl ColorTarget {
                     let _ = s.save();
                 });
             }
-            ColorTarget::Keyboard1 => ctx.edit(|p| p.keyboard.color1 = color, |p| p.keyboard.apply()),
-            ColorTarget::Keyboard2 => ctx.edit(|p| p.keyboard.color2 = color, |p| p.keyboard.apply()),
+            ColorTarget::Keyboard1 => {
+                ctx.edit(|p| p.keyboard.color1 = color, |p| p.keyboard.apply())
+            }
+            ColorTarget::Keyboard2 => {
+                ctx.edit(|p| p.keyboard.color2 = color, |p| p.keyboard.apply())
+            }
             ColorTarget::Pad => ctx.edit(
                 |p| p.cooling_pad.color = color,
-                |p| daemon::set_cooling_pad_effect(&p.cooling_pad.effect, p.cooling_pad.effect_params()),
+                |p| {
+                    daemon::set_cooling_pad_effect(
+                        &p.cooling_pad.effect,
+                        p.cooling_pad.effect_params(),
+                    )
+                },
             ),
         }
     }
@@ -65,7 +74,11 @@ pub fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [u8; 3] {
         _ => (c, 0.0, x),
     };
     let m = v - c;
-    [((r + m) * 255.0).round() as u8, ((g + m) * 255.0).round() as u8, ((b + m) * 255.0).round() as u8]
+    [
+        ((r + m) * 255.0).round() as u8,
+        ((g + m) * 255.0).round() as u8,
+        ((b + m) * 255.0).round() as u8,
+    ]
 }
 
 pub fn rgb_to_hsv(rgb: [u8; 3]) -> (f64, f64, f64) {
@@ -88,8 +101,20 @@ pub fn rgb_to_hsv(rgb: [u8; 3]) -> (f64, f64, f64) {
 /// 8 columns by 5 rows: the first column is greys, the others hues from pastel to dark.
 fn palette() -> Vec<[u8; 3]> {
     let hues = [0.0, 30.0, 55.0, 125.0, 180.0, 220.0, 300.0];
-    let greys = [[255, 255, 255], [200, 200, 200], [140, 140, 140], [85, 85, 85], [40, 40, 40]];
-    let rows = [(0.22, 1.0), (0.55, 1.0), (1.0, 1.0), (1.0, 0.65), (1.0, 0.35)];
+    let greys = [
+        [255, 255, 255],
+        [200, 200, 200],
+        [140, 140, 140],
+        [85, 85, 85],
+        [40, 40, 40],
+    ];
+    let rows = [
+        (0.22, 1.0),
+        (0.55, 1.0),
+        (1.0, 1.0),
+        (1.0, 0.65),
+        (1.0, 0.35),
+    ];
     let mut colors = Vec::new();
     for (row, (s, v)) in rows.iter().enumerate() {
         colors.push(greys[row]);
@@ -150,7 +175,13 @@ pub fn ColorField(target: ColorTarget) -> Element {
         let save_ctx = ctx.clone();
         let (marker_x, marker_y) = (h / 360.0 * SQUARE_W, (1.0 - s) * SQUARE_H);
         let hue_stops: Vec<(f64, &str)> = vec![
-            (0.0, "#FF0000"), (1.0 / 6.0, "#FFFF00"), (2.0 / 6.0, "#00FF00"), (3.0 / 6.0, "#00FFFF"), (4.0 / 6.0, "#0000FF"), (5.0 / 6.0, "#FF00FF"), (1.0, "#FF0000"),
+            (0.0, "#FF0000"),
+            (1.0 / 6.0, "#FFFF00"),
+            (2.0 / 6.0, "#00FF00"),
+            (3.0 / 6.0, "#00FFFF"),
+            (4.0 / 6.0, "#0000FF"),
+            (5.0 / 6.0, "#FF00FF"),
+            (1.0, "#FF0000"),
         ];
         let shade = hex(hsv_to_rgb(h, 1.0, 1.0));
         let channel = |label: &str, value: String| {

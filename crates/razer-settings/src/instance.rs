@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static SHOW_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 fn socket_path() -> PathBuf {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     dir.join("bladecontrol.sock")
 }
 

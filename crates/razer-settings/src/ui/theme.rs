@@ -80,17 +80,32 @@ pub fn parse_hex(text: &str) -> Option<[u8; 3]> {
 /// Linear interpolation between two colors, as `#RRGGBB`.
 pub fn blend(from: [u8; 3], to: [u8; 3], t: f64) -> String {
     let channel = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * t).round() as u8;
-    hex([channel(from[0], to[0]), channel(from[1], to[1]), channel(from[2], to[2])])
+    hex([
+        channel(from[0], to[0]),
+        channel(from[1], to[1]),
+        channel(from[2], to[2]),
+    ])
 }
 
 /// A linear gradient brush from `(offset, color)` stops, horizontal or vertical.
-pub fn gradient(stops: &[(f64, &str)], vertical: bool) -> Option<std::rc::Rc<dyn ferroui_base::media::IBrush>> {
+pub fn gradient(
+    stops: &[(f64, &str)],
+    vertical: bool,
+) -> Option<std::rc::Rc<dyn ferroui_base::media::IBrush>> {
     use ferroui_base::media::immutable::{ImmutableGradientStop, ImmutableLinearGradientBrush};
     use ferroui_base::media::{Color, GradientSpreadMethod};
     use ferroui_base::{RelativePoint, RelativeUnit};
-    let stops: Vec<ImmutableGradientStop> =
-        stops.iter().map(|(offset, color)| ImmutableGradientStop::new(*offset, Color::parse(color).unwrap_or_default())).collect();
-    let (start, end) = if vertical { ((0.0, 0.0), (0.0, 1.0)) } else { ((0.0, 0.0), (1.0, 0.0)) };
+    let stops: Vec<ImmutableGradientStop> = stops
+        .iter()
+        .map(|(offset, color)| {
+            ImmutableGradientStop::new(*offset, Color::parse(color).unwrap_or_default())
+        })
+        .collect();
+    let (start, end) = if vertical {
+        ((0.0, 0.0), (0.0, 1.0))
+    } else {
+        ((0.0, 0.0), (1.0, 0.0))
+    };
     let brush = ImmutableLinearGradientBrush::new(
         &stops,
         1.0,

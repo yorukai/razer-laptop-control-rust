@@ -10,14 +10,21 @@ use super::theme::{self, *};
 use super::widgets::*;
 use super::{Ctx, Page};
 use crate::daemon;
-use crate::profiles::{EffectKind, FAN_MAX_RPM, FAN_MIN_RPM, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST};
+use crate::profiles::{
+    EffectKind, FAN_MAX_RPM, FAN_MIN_RPM, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST,
+};
 use crate::settings;
 
 const WIDTH: f64 = 600.0;
 const BOOSTS: [&str; 4] = ["Low", "Medium", "High", "Boost"];
 const GPU_LEVELS: [&str; 3] = ["Low", "Medium", "High"];
 const LOGO_STATES: [&str; 3] = ["Off", "Static", "Breathing"];
-const PAD_EFFECTS: [(&str, &str); 4] = [("off", "Off"), ("static", "Static"), ("breathing", "Breathing"), ("wave", "Wave")];
+const PAD_EFFECTS: [(&str, &str); 4] = [
+    ("off", "Off"),
+    ("static", "Static"),
+    ("breathing", "Breathing"),
+    ("wave", "Wave"),
+];
 const THRESHOLDS: [u8; 7] = [50, 55, 60, 65, 70, 75, 80];
 
 const REPO_URL: &str = "https://github.com/yorukai/razer-laptop-control-rust";
@@ -35,10 +42,20 @@ pub fn PageHost() -> Element {
     }
 }
 
-fn mode_button(ctx: &Ctx, plugged: bool, current: u8, label: &str, glyph: &str, mode: u8) -> Element {
+fn mode_button(
+    ctx: &Ctx,
+    plugged: bool,
+    current: u8,
+    label: &str,
+    glyph: &str,
+    mode: u8,
+) -> Element {
     let ctx = ctx.clone();
     mode_card(label, glyph, current == mode, move || {
-        ctx.edit(|p| p.power_mut(plugged).mode = mode, |p| p.apply_power(plugged));
+        ctx.edit(
+            |p| p.power_mut(plugged).mode = mode,
+            |p| p.apply_power(plugged),
+        );
     })
 }
 
@@ -63,7 +80,10 @@ fn Performance() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
     let plugged = ctx.plugged.get();
     let power = ctx.store.get().active_profile().power(plugged).clone();
-    let show_hyperboost = plugged && (ctx.pad.get().present || ctx.settings.get().always_show_hyperboost || power.mode == POWER_MODE_HYPERBOOST);
+    let show_hyperboost = plugged
+        && (ctx.pad.get().present
+            || ctx.settings.get().always_show_hyperboost
+            || power.mode == POWER_MODE_HYPERBOOST);
     let tabs_ctx = ctx.clone();
     let hyper_ctx = ctx.clone();
     let auto_ctx = ctx.clone();
@@ -73,7 +93,11 @@ fn Performance() -> Element {
     let mode = power.mode;
     let fan_available = power.fan_control_available();
     let manual = power.fan_enabled;
-    let cpu_levels: &[&str] = if ctx.device.can_boost { &BOOSTS } else { &BOOSTS[..3] };
+    let cpu_levels: &[&str] = if ctx.device.can_boost {
+        &BOOSTS
+    } else {
+        &BOOSTS[..3]
+    };
 
     rsx! {
         Card { width: WIDTH,
@@ -151,8 +175,14 @@ fn Lighting() -> Element {
     let logo_ctx = ctx.clone();
     let effect_ctx = ctx.clone();
     let on = power.brightness > 0;
-    let selected = EffectKind::ALL.iter().position(|e| *e == keyboard.effect).unwrap_or(0) as i32;
-    let effects: Vec<String> = EffectKind::ALL.iter().map(|e| e.label().to_string()).collect();
+    let selected = EffectKind::ALL
+        .iter()
+        .position(|e| *e == keyboard.effect)
+        .unwrap_or(0) as i32;
+    let effects: Vec<String> = EffectKind::ALL
+        .iter()
+        .map(|e| e.label().to_string())
+        .collect();
     let logos: Vec<String> = LOGO_STATES.iter().map(|s| s.to_string()).collect();
 
     rsx! {
@@ -217,7 +247,9 @@ fn Battery() -> Element {
     let selected = THRESHOLDS.iter().position(|t| *t == threshold).unwrap_or(3) as i32;
     let items: Vec<String> = THRESHOLDS.iter().map(|t| t.to_string()).collect();
     let apply = move |ctx: &Ctx, value: u8| {
-        if ctx.store.get_untracked().active_profile().battery.threshold == value { return; }
+        if ctx.store.get_untracked().active_profile().battery.threshold == value {
+            return;
+        }
         ctx.edit(|p| p.battery.threshold = value, |p| p.apply_battery());
     };
 
@@ -254,7 +286,10 @@ fn CoolingPad() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
     let settings = ctx.store.get().active_profile().cooling_pad.clone();
     let effect_ctx = ctx.clone();
-    let selected = PAD_EFFECTS.iter().position(|(key, _)| *key == settings.effect).unwrap_or(0) as i32;
+    let selected = PAD_EFFECTS
+        .iter()
+        .position(|(key, _)| *key == settings.effect)
+        .unwrap_or(0) as i32;
     let labels: Vec<String> = PAD_EFFECTS.iter().map(|(_, l)| l.to_string()).collect();
 
     rsx! {
