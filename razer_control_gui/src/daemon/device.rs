@@ -38,6 +38,25 @@ pub fn upower_paths() -> &'static (String, String) {
     &PATHS
 }
 
+/// Enumerates the HID interfaces of connected cooling pads.
+pub fn scan_cooling_pads() -> Option<(HidApi, Vec<(CString, i32)>)> {
+    let hid_api = match HidApi::new() {
+        Ok(hid_api) => hid_api,
+        Err(error) => {
+            error!("Failed to refresh cooling pad state: {error}");
+            return None;
+        }
+    };
+    let candidates = hid_api
+        .device_list()
+        .filter(|device| {
+            device.vendor_id() == CoolingPad::VENDOR_ID && device.product_id() == CoolingPad::PRODUCT_ID
+        })
+        .map(|device| (CString::from(device.path()), device.interface_number()))
+        .collect();
+    Some((hid_api, candidates))
+}
+
 pub struct DeviceManager {
     pub device: Option<RazerLaptop>,
     cooling_pad: Option<CoolingPad>,
@@ -502,23 +521,14 @@ impl DeviceManager {
     }
 
     pub fn refresh_cooling_pad(&mut self) {
-        let hid_api = match HidApi::new() {
-            Ok(hid_api) => hid_api,
-            Err(error) => {
-                error!("Failed to refresh cooling pad state: {error}");
-                return;
-            }
-        };
+        if let Some((hid_api, candidates)) = scan_cooling_pads() {
+            self.apply_cooling_pad_scan(&hid_api, candidates);
+        }
+    }
 
-        let candidates: Vec<(CString, i32)> = hid_api
-            .device_list()
-            .filter(|device| {
-                device.vendor_id() == CoolingPad::VENDOR_ID
-                    && device.product_id() == CoolingPad::PRODUCT_ID
-            })
-            .map(|device| (CString::from(device.path()), device.interface_number()))
-            .collect();
-
+    /// Updates the cooling pad state from a scan made by `scan_cooling_pads`, so the slow USB
+    /// enumeration can run without holding the device manager lock.
+    pub fn apply_cooling_pad_scan(&mut self, hid_api: &HidApi, candidates: Vec<(CString, i32)>) {
         let known_path = self.cooling_pad.as_ref().map(|device| device.path.clone());
         if let Some(current) = known_path.clone() {
             if candidates
@@ -533,7 +543,7 @@ impl DeviceManager {
         }
 
         let discovered = candidates.into_iter().find_map(|(path, interface_number)| {
-            match CoolingPad::open(&hid_api, &path) {
+            match CoolingPad::open(hid_api, &path) {
                 Ok(cooling_pad) => Some((cooling_pad, interface_number)),
                 Err(error) => {
                     debug!(

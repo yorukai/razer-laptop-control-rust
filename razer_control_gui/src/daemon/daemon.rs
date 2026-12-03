@@ -151,7 +151,9 @@ pub fn start_keyboard_animator_task() -> JoinHandle<()> {
 
 pub fn start_cooling_pad_monitor_task() -> JoinHandle<()> {
     thread::spawn(|| loop {
-        dev_manager().refresh_cooling_pad();
+        if let Some((hid_api, candidates)) = device::scan_cooling_pads() {
+            dev_manager().apply_cooling_pad_scan(&hid_api, candidates);
+        }
         thread::sleep(std::time::Duration::from_secs(2));
     })
 }
