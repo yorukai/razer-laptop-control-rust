@@ -1,0 +1,28 @@
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # The FerroUI crates are pinned to the same exact version and must be bumped together.
+      ferroui:
+        patterns:
+          - "ferroui-*"
+      rust-minor-patch:
+        update-types:
+          - minor
+          - patch
+        exclude-patterns:
+          - "ferroui-*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
