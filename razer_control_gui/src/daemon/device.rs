@@ -1153,11 +1153,7 @@ impl RazerLaptop {
                 report.args[idx + 1] = params[idx];
             }
         }
-        if self.device.send_report(report).is_some() {
-            return true;
-        }
-
-        false
+        self.device.send_report(report).is_some()
     }
 
     pub fn set_custom_frame_data(&mut self, row: u8, data: Vec<u8>) {
@@ -1179,11 +1175,7 @@ impl RazerLaptop {
         let mut report: RazerPacket = RazerPacket::new(0x03, 0x0a, 0x02);
         report.args[0] = RazerLaptop::CUSTOMFRAME; // effect id
         report.args[1] = RazerLaptop::NOSTORE;
-        if self.device.send_report(report).is_some() {
-            return true;
-        }
-
-        false
+        self.device.send_report(report).is_some()
     }
 
     pub fn get_power_mode(&mut self, zone: u8) -> u8 {
@@ -1207,11 +1199,7 @@ impl RazerLaptop {
             0 => report.args[3] = 0x00,
             _ => report.args[3] = 0x01,
         }
-        if self.device.send_report(report).is_some() {
-            return true;
-        }
-
-        false
+        self.device.send_report(report).is_some()
     }
 
     pub fn get_cpu_boost(&mut self) -> u8 {
@@ -1233,11 +1221,7 @@ impl RazerLaptop {
         report.args[0] = 0x00;
         report.args[1] = 0x01;
         report.args[2] = boost;
-        if self.device.send_report(report).is_some() {
-            return true;
-        }
-
-        false
+        self.device.send_report(report).is_some()
     }
 
     fn get_gpu_boost(&mut self) -> u8 {
@@ -1256,10 +1240,7 @@ impl RazerLaptop {
         report.args[0] = 0x00;
         report.args[1] = 0x02;
         report.args[2] = boost;
-        if self.device.send_report(report).is_some() {
-            return true;
-        }
-        false
+        self.device.send_report(report).is_some()
     }
 
     pub fn set_power_mode(&mut self, mode: u8, cpu_boost: u8, gpu_boost: u8) -> bool {
@@ -1289,11 +1270,7 @@ impl RazerLaptop {
         report.args[0] = 0x00;
         report.args[1] = zone;
         report.args[2] = self.fan_rpm;
-        if self.device.send_report(report).is_some() {
-            return true;
-        }
-
-        false
+        self.device.send_report(report).is_some()
     }
 
     pub fn set_fan_rpm(&mut self, value: u16) -> bool {
@@ -1339,11 +1316,7 @@ impl RazerLaptop {
         report.args[0] = RazerLaptop::VARSTORE;
         report.args[1] = RazerLaptop::LOGO_LED;
         report.args[2] = self.clamp_u8(mode, 0x00, 0x01);
-        if self.device.send_report(report).is_some() {
-            return true;
-        }
-
-        false
+        self.device.send_report(report).is_some()
     }
 
     #[allow(dead_code)]
@@ -1362,11 +1335,7 @@ impl RazerLaptop {
         report.args[0] = RazerLaptop::VARSTORE;
         report.args[1] = RazerLaptop::BACKLIGHT_LED;
         report.args[2] = brightness;
-        if self.device.send_report(report).is_some() {
-            return true;
-        }
-
-        false
+        self.device.send_report(report).is_some()
     }
 
     pub fn get_brightness(&mut self) -> u8 {

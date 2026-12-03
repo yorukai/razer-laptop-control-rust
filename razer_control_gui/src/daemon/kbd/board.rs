@@ -214,8 +214,8 @@ impl KeyboardData {
 
     pub fn update_kbd(&mut self, laptop: &mut device::RazerLaptop) -> bool {
         // driver_sysfs::write_rgb_map(self.get_curr_state())
-        for idx in 0..ROWS {
-            laptop.set_custom_frame_data(idx as u8, self.rows[idx].get_row_data());
+        for (idx, row) in self.rows.iter_mut().enumerate().take(ROWS) {
+            laptop.set_custom_frame_data(idx as u8, row.get_row_data());
         }
         true
     }
@@ -252,15 +252,15 @@ impl KeyboardData {
         if col >= KEYS_PER_ROW {
             return;
         }
-        for row_id in 0..ROWS {
-            self.rows[row_id].set_key_color(col, r, g, b)
+        for row in self.rows.iter_mut().take(ROWS) {
+            row.set_key_color(col, r, g, b)
         }
     }
 
     /// Sets the entire keyboard to a colour
     pub fn set_kbd_colour(&mut self, r: u8, g: u8, b: u8) {
-        for row_id in 0..ROWS {
-            self.rows[row_id].set_row_color(r, g, b)
+        for row in self.rows.iter_mut().take(ROWS) {
+            row.set_row_color(r, g, b)
         }
     }
 
