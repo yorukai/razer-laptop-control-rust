@@ -5,6 +5,7 @@ use hidapi::{HidApi, HidResult};
 use crate::razer_hidapi::RazerHidapi;
 
 // TODO: Pub? Review how to export this
+pub mod nvidia;
 pub mod razer_hidapi;
 pub mod wire;
 

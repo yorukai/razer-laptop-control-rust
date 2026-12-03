@@ -1,7 +1,6 @@
 //! Temperature sensors for the cooling pad smart fan curve.
 
 use std::fs;
-use std::process::Command;
 
 const CURVE_TEMPS: [f64; 7] = [40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0];
 
@@ -19,24 +18,11 @@ fn hwmon_temp(names: &[&str]) -> Option<f64> {
     None
 }
 
-fn nvidia_temp() -> Option<f64> {
-    let out = Command::new("nvidia-smi")
-        .args(["--query-gpu=temperature.gpu", "--format=csv,noheader"])
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .next()?
-        .trim()
-        .parse()
-        .ok()
-}
-
 /// The temperature in °C of the CPU (0) or the GPU (anything else).
 pub fn read(sensor: u8) -> Option<f64> {
     match sensor {
         0 => hwmon_temp(&["coretemp", "k10temp", "zenpower", "cpu_thermal"]),
-        _ => hwmon_temp(&["amdgpu", "nouveau"]).or_else(nvidia_temp),
+        _ => hwmon_temp(&["amdgpu", "nouveau"]).or_else(razer_laptop::nvidia::gpu_temp),
     }
 }
 

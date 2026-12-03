@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use crate::profiles::Sensor;
 
@@ -28,19 +27,6 @@ fn read_millidegrees(path: &Path) -> Option<f64> {
         .map(|v| v / 1000.0)
 }
 
-fn nvidia_temp() -> Option<f64> {
-    let out = Command::new("nvidia-smi")
-        .args(["--query-gpu=temperature.gpu", "--format=csv,noheader"])
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .next()?
-        .trim()
-        .parse()
-        .ok()
-}
-
 /// Whether the laptop is plugged in, from the power supply class.
 pub fn ac_online() -> Option<bool> {
     for entry in fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
@@ -60,6 +46,6 @@ pub fn ac_online() -> Option<bool> {
 pub fn read(sensor: Sensor) -> Option<f64> {
     match sensor {
         Sensor::Cpu => hwmon_temp(&["coretemp", "k10temp", "zenpower", "cpu_thermal"]),
-        Sensor::Gpu => hwmon_temp(&["amdgpu", "nouveau"]).or_else(nvidia_temp),
+        Sensor::Gpu => hwmon_temp(&["amdgpu", "nouveau"]).or_else(razer_laptop::nvidia::gpu_temp),
     }
 }
