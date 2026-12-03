@@ -257,14 +257,17 @@ fn start_battery_monitor_task() -> JoinHandle<()> {
 
         let _id = proxy_login.match_signal(|h: login1::OrgFreedesktopLogin1ManagerPrepareForSleep, _: &Connection, _: &Message| {
             info!("PrepareForSleep {:?}", h.start);
-            {
-                let mut d = dev_manager();
-                d.set_ac_state_get();
-                if h.start {
-                    d.light_off();
-                } else {
-                    d.restore_light();
-                }
+            if h.start {
+                dev_manager().light_off();
+            } else {
+                // The EC and USB devices are not ready right after waking up and drop commands, so
+                // the settings are written back after a delay, and once more in case that was too early.
+                thread::spawn(|| {
+                    for delay in [2, 5] {
+                        thread::sleep(time::Duration::from_secs(delay));
+                        dev_manager().restore_after_resume();
+                    }
+                });
             }
             true
         });

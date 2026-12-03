@@ -177,6 +177,17 @@ impl DeviceManager {
         }
     }
 
+    /// Writes every setting back after the system woke up: the EC and the USB devices lose
+    /// their state while asleep.
+    pub fn restore_after_resume(&mut self) {
+        self.set_ac_state_get();
+        self.restore_light();
+        self.restore_standard_effect();
+        // Drop the handle so refresh_cooling_pad reopens the pad and restores its settings.
+        self.cooling_pad = None;
+        self.refresh_cooling_pad();
+    }
+
     pub fn restore_standard_effect(&mut self) {
         if !self.get_light_control() { return; }
 
