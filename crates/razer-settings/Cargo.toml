@@ -1,6 +1,6 @@
 [package]
 name = "razer-settings"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 description = "BladeControl, a Razer Synapse-style settings app, built with FerroUI"
 
