@@ -390,7 +390,7 @@ fn SettingsGeneral() -> Element {
             Card { width: WIDTH,
                 {section_title("Smart Fan Curve")}
                 Border { margin: (0.0, 12.0, 0.0, 0.0),
-                    {dim_text("The daemon has no fan curve support. The curve is applied by this app while it is running.", 14.0)}
+                    {dim_text("The cooling pad curve is applied by the daemon, so it keeps working when this app is closed.", 14.0)}
                 }
             }
         }
