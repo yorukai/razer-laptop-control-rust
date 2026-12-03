@@ -198,14 +198,12 @@ impl KeyboardData {
         }
     }
 
-    // #[allow(dead_code)]
     // pub fn set_brightness(&mut self, val: u8, laptop: device::RazerLaptop) -> bool {
     // // driver_sysfs::write_brightness(val)
     // // laptop.set_brightness(val);
     // return true;
     // }
 
-    // #[allow(dead_code)]
     // pub fn get_brightness(&mut self, laptop: device::RazerLaptop) -> u8 {
     // // self.brightness = driver_sysfs::read_brightness();
     // // self.brightness = laptop.get_brightness();
@@ -224,27 +222,6 @@ impl KeyboardData {
         // driver_sysfs::write_custom_mode_frame(1)
         // driver_sysfs::write_custom_mode_frame(1)
         laptop.set_custom_frame()
-    }
-
-    /// Sets a specific key in the keyboard matrix to a colour
-    #[allow(dead_code)]
-    pub fn set_key_colour(&mut self, row: usize, col: usize, r: u8, g: u8, b: u8) {
-        if row >= ROWS {
-            return;
-        }
-        if col >= KEYS_PER_ROW {
-            return;
-        }
-        self.rows[row].set_key_color(col, r, g, b)
-    }
-
-    /// Sets a horizontal row on the keyboard to a colour
-    #[allow(dead_code)]
-    pub fn set_row_colour(&mut self, row: usize, r: u8, g: u8, b: u8) {
-        if row >= ROWS {
-            return;
-        }
-        self.rows[row].set_row_color(r, g, b)
     }
 
     /// Sets a vertical column on the keyboard to a colour

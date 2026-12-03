@@ -12,7 +12,7 @@ pub struct Static {
 }
 
 impl Effect for Static {
-    fn new(args: Vec<u8>) -> Box<dyn Effect>
+    fn create(args: Vec<u8>) -> Box<dyn Effect>
     where
         Self: Sized,
     {
@@ -27,21 +27,6 @@ impl Effect for Static {
 
     fn update(&mut self) -> board::KeyboardData {
         self.kbd
-    }
-
-    fn get_name() -> &'static str
-    where
-        Self: Sized,
-    {
-        "Static"
-    }
-
-    fn get_varargs(&mut self) -> &[u8] {
-        &self.args
-    }
-
-    fn clone_box(&self) -> Box<dyn Effect> {
-        Box::new(*self)
     }
 
     fn save(&mut self) -> EffectSave {
@@ -68,7 +53,7 @@ pub struct StaticGradient {
 }
 
 impl Effect for StaticGradient {
-    fn new(args: Vec<u8>) -> Box<dyn Effect>
+    fn create(args: Vec<u8>) -> Box<dyn Effect>
     where
         Self: Sized,
     {
@@ -88,21 +73,6 @@ impl Effect for StaticGradient {
 
     fn update(&mut self) -> board::KeyboardData {
         self.kbd // Nothing to update
-    }
-
-    fn get_name() -> &'static str
-    where
-        Self: Sized,
-    {
-        "Static Gradient"
-    }
-
-    fn get_varargs(&mut self) -> &[u8] {
-        &self.args
-    }
-
-    fn clone_box(&self) -> Box<dyn Effect> {
-        Box::new(*self)
     }
 
     fn save(&mut self) -> EffectSave {
@@ -128,7 +98,7 @@ pub struct WaveGradient {
 }
 
 impl Effect for WaveGradient {
-    fn new(args: Vec<u8>) -> Box<dyn Effect>
+    fn create(args: Vec<u8>) -> Box<dyn Effect>
     where
         Self: Sized,
     {
@@ -159,21 +129,6 @@ impl Effect for WaveGradient {
         }
         self.colour_band.rotate_right(1);
         self.kbd
-    }
-
-    fn get_name() -> &'static str
-    where
-        Self: Sized,
-    {
-        "Wave Gradient"
-    }
-
-    fn get_varargs(&mut self) -> &[u8] {
-        &self.args
-    }
-
-    fn clone_box(&self) -> Box<dyn Effect> {
-        Box::new(self.clone())
     }
 
     fn save(&mut self) -> EffectSave {
@@ -215,7 +170,7 @@ pub struct BreathSingle {
 }
 
 impl Effect for BreathSingle {
-    fn new(args: Vec<u8>) -> Box<dyn Effect> {
+    fn create(args: Vec<u8>) -> Box<dyn Effect> {
         let mut k = board::KeyboardData::new();
         let cycle_duration_ms = args[3] as f32 * 100.0;
         k.set_kbd_colour(0, 0, 0); // Sets all keyboard lights off initially
@@ -271,21 +226,6 @@ impl Effect for BreathSingle {
         let col = self.current_colour.get_clamped_colour();
         self.kbd.set_kbd_colour(col.red, col.green, col.blue); // Cast back to u8
         self.kbd
-    }
-
-    fn get_name() -> &'static str
-    where
-        Self: Sized,
-    {
-        "Breathing Single"
-    }
-
-    fn get_varargs(&mut self) -> &[u8] {
-        &self.args
-    }
-
-    fn clone_box(&self) -> Box<dyn Effect> {
-        Box::new(*self)
     }
 
     fn save(&mut self) -> EffectSave {

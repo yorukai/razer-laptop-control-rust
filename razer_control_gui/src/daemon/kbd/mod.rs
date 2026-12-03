@@ -28,19 +28,12 @@ pub struct EffectSave {
 /// keyboard
 pub trait Effect: Send + Sync {
     /// Returns a new instance of an Effect
-    fn new(args: Vec<u8>) -> Box<dyn Effect>
+    fn create(args: Vec<u8>) -> Box<dyn Effect>
     where
         Self: Sized;
     /// Updates the keyboard, returning the current state of the keyboard
     /// Called 30 times per second by the Effect Manager
     fn update(&mut self) -> board::KeyboardData;
-    /// Returns the arguments used to spawn the effect
-    fn get_varargs(&mut self) -> &[u8];
-    /// Returns the name of the effect (Unique identifier)
-    fn get_name() -> &'static str
-    where
-        Self: Sized;
-    fn clone_box(&self) -> Box<dyn Effect>;
     fn save(&mut self) -> EffectSave;
     fn get_state(&mut self) -> Vec<u8>;
 }
@@ -99,10 +92,10 @@ impl EffectLayer {
         let args: Vec<u8> = serde_json::from_value(json["args"].clone()).unwrap();
 
         let effect: Option<Box<dyn Effect>> = match name.as_str() {
-            "Static" => Some(effects::Static::new(args)),
-            "Wave Gradient" => Some(effects::WaveGradient::new(args)),
-            "Breathing Single" => Some(effects::BreathSingle::new(args)),
-            "Static Gradient" => Some(effects::StaticGradient::new(args)),
+            "Static" => Some(effects::Static::create(args)),
+            "Wave Gradient" => Some(effects::WaveGradient::create(args)),
+            "Breathing Single" => Some(effects::BreathSingle::create(args)),
+            "Static Gradient" => Some(effects::StaticGradient::create(args)),
             _ => None,
         };
         if effect.is_none() {
@@ -117,10 +110,6 @@ impl EffectLayer {
 
     pub fn get_state(&mut self) -> Vec<u8> {
         self.effect.get_state()
-    }
-    #[allow(dead_code)]
-    pub fn get_mask(&mut self) -> Vec<bool> {
-        self.key_mask.to_vec()
     }
 }
 pub struct EffectManager {

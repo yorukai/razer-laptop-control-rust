@@ -418,12 +418,6 @@ impl DeviceManager {
     }
 
     pub fn get_logo_led_state(&mut self, ac: usize) -> u8 {
-        // if let Some(laptop) = self.get_device() {
-        // if laptop.ac_state as usize == ac {
-        // return laptop.get_logo_led_state();
-        // }
-        // }
-
         if let Some(config) = self.get_ac_config(ac) {
             return config.logo_state;
         }
@@ -861,7 +855,6 @@ impl CoolingPad {
     const CMD_CLASS_FAN: u8 = 0x0D;
     const CMD_CLASS_LED: u8 = 0x0F;
     const CMD_ID_SET_FAN_SPEED: u8 = 0x01;
-    const CMD_ID_GET_FAN_SPEED: u8 = 0x81;
     const CMD_ID_SET_EFFECT: u8 = 0x02;
     const CMD_ID_SET_COLOR: u8 = 0x03;
     const CMD_ID_SET_BRIGHTNESS: u8 = 0x04;
@@ -971,10 +964,6 @@ impl CoolingPad {
         ((rpm + Self::FAN_UNIT_RPM / 2) / Self::FAN_UNIT_RPM).clamp(0, 64) as u8
     }
 
-    fn raw_to_rpm(raw: u8) -> i32 {
-        i32::from(raw) * Self::FAN_UNIT_RPM
-    }
-
     fn set_fan_rpm(&mut self, rpm: i32) -> bool {
         if rpm == 0 {
             return self.send_fan_auto();
@@ -988,34 +977,6 @@ impl CoolingPad {
             &[Self::FAN_CLASS_ID, Self::FAN_THERMAL_ID, raw],
         )
         .is_ok()
-    }
-
-    fn get_fan_rpm(&mut self) -> Option<i32> {
-        let response = self
-            .send_command(
-                Self::CMD_CLASS_FAN,
-                Self::CMD_ID_GET_FAN_SPEED,
-                &[Self::FAN_CLASS_ID, Self::FAN_THERMAL_ID, 0x00],
-            )
-            .ok()?;
-
-        const PACKET_HEADER_LEN: usize = 8;
-        const FAN_PERCENT_PAYLOAD_OFFSET: usize = 2;
-        if response.len() <= 5 {
-            return None;
-        }
-
-        let data_size = usize::from(response[5]);
-        if data_size < FAN_PERCENT_PAYLOAD_OFFSET + 1 {
-            return None;
-        }
-
-        let percent_index = PACKET_HEADER_LEN + FAN_PERCENT_PAYLOAD_OFFSET;
-        if response.len() <= percent_index {
-            return None;
-        }
-
-        Some(Self::raw_to_rpm(response[percent_index]))
     }
 
     fn send_fan_auto(&mut self) -> bool {
@@ -1152,12 +1113,10 @@ impl RazerLaptop {
     pub const OFF: u8 = 0x00;
     pub const WAVE: u8 = 0x01;
     pub const REACTIVE: u8 = 0x02; // Afterglo
-    #[allow(dead_code)]
     pub const BREATHING: u8 = 0x03;
     pub const SPECTRUM: u8 = 0x04;
     pub const CUSTOMFRAME: u8 = 0x05;
     pub const STATIC: u8 = 0x06;
-    #[allow(dead_code)]
     pub const STARLIGHT: u8 = 0x19;
 
     pub fn new(
@@ -1414,17 +1373,6 @@ impl RazerLaptop {
         report.args[1] = RazerLaptop::LOGO_LED;
         report.args[2] = self.clamp_u8(mode, 0x00, 0x01);
         self.device.send_report(report).is_some()
-    }
-
-    #[allow(dead_code)]
-    pub fn get_logo_led_state(&mut self) -> u8 {
-        let mut report: RazerPacket = RazerPacket::new(0x03, 0x82, 0x03);
-        report.args[0] = RazerLaptop::VARSTORE;
-        report.args[1] = RazerLaptop::LOGO_LED;
-        if let Some(response) = self.device.send_report(report) {
-            return response.args[2];
-        }
-        0
     }
 
     pub fn set_brightness(&mut self, brightness: u8) -> bool {
