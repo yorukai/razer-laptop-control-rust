@@ -252,7 +252,7 @@ fn bho_toggle_on(threshold: u8) {
 }
 
 fn valid_bho_threshold(threshold: u8) -> bool {
-    if threshold % 5 != 0 {
+    if !threshold.is_multiple_of(5) {
         return false;
     }
 
