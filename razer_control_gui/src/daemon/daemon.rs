@@ -67,33 +67,22 @@ fn main() {
 
     {
         let mut d = dev_manager();
-        let online = Connection::new_system().ok().and_then(|dbus_system| {
-            use battery::OrgFreedesktopUPowerDevice;
-            dbus_system
-                .with_proxy(
-                    "org.freedesktop.UPower",
-                    device::upower_paths().0.as_str(),
-                    time::Duration::from_millis(5000),
-                )
-                .online()
-                .ok()
+        // Without UPower (early at boot) sysfs answers; if neither does, assume AC until the
+        // power monitor connects and reports the real state.
+        let online = device::ac_online().unwrap_or_else(|| {
+            warn!("Could not read the power state, assuming AC");
+            true
         });
-        if let Some(online) = online {
-            info!("AC0 online: {:?}", online);
-            d.set_ac_state(online);
-            d.refresh_cooling_pad();
-            d.restore_standard_effect();
-            if let Ok(json) = config::Configuration::read_effects_file() {
-                effect_manager().load_from_save(json);
-            } else {
-                println!("No effects save, creating a new one");
-                // No effects found, start with a green static layer, just like synapse
-                effect_manager()
-                    .push_effect(kbd::effects::Static::new(vec![0, 255, 0]), [true; 90]);
-            }
+        info!("AC0 online: {:?}", online);
+        d.set_ac_state(online);
+        d.refresh_cooling_pad();
+        d.restore_standard_effect();
+        if let Ok(json) = config::Configuration::read_effects_file() {
+            effect_manager().load_from_save(json);
         } else {
-            println!("error getting current power state");
-            std::process::exit(1);
+            println!("No effects save, creating a new one");
+            // No effects found, start with a green static layer, just like synapse
+            effect_manager().push_effect(kbd::effects::Static::new(vec![0, 255, 0]), [true; 90]);
         }
     }
 
@@ -295,12 +284,18 @@ fn run_battery_monitor() -> Result<(), dbus::Error> {
              _: &Message| {
                 let online: Option<&bool> = arg::prop_cast(&h.changed_properties, "Online");
                 if let Some(online) = online {
-                    info!("AC0 online: {:?}", online);
-                    dev_manager().set_ac_state(*online);
+                    dev_manager().sync_ac_state(*online);
                 }
                 true
             },
         )?;
+        // The power state may have changed while UPower was not available.
+        {
+            use battery::OrgFreedesktopUPowerDevice;
+            if let Ok(online) = proxy_ac.online() {
+                dev_manager().sync_ac_state(online);
+            }
+        }
 
         let _id = proxy_battery.match_signal(
             |h: battery::OrgFreedesktopDBusPropertiesPropertiesChanged,

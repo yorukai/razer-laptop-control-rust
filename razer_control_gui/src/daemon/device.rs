@@ -56,6 +56,33 @@ pub fn upower_paths() -> &'static (String, String) {
     &PATHS
 }
 
+/// Whether the laptop runs on AC. Asks UPower and falls back to sysfs while UPower is not
+/// available, for example early at boot.
+pub fn ac_online() -> Option<bool> {
+    let upower = Connection::new_system().ok().and_then(|dbus_system| {
+        use battery::OrgFreedesktopUPowerDevice;
+        dbus_system
+            .with_proxy(
+                "org.freedesktop.UPower",
+                upower_paths().0.as_str(),
+                time::Duration::from_millis(5000),
+            )
+            .online()
+            .ok()
+    });
+    upower.or_else(|| {
+        std::fs::read_dir("/sys/class/power_supply")
+            .ok()?
+            .flatten()
+            .filter(|entry| {
+                std::fs::read_to_string(entry.path().join("type"))
+                    .is_ok_and(|t| t.trim() == "Mains")
+            })
+            .find_map(|entry| std::fs::read_to_string(entry.path().join("online")).ok())
+            .map(|online| online.trim() == "1")
+    })
+}
+
 /// Enumerates the HID interfaces of connected cooling pads.
 pub fn scan_cooling_pads() -> Option<(HidApi, Vec<(CString, i32)>)> {
     let hid_api = match HidApi::new() {
@@ -522,28 +549,16 @@ impl DeviceManager {
     }
 
     pub fn set_ac_state_get(&mut self) {
-        let online = Connection::new_system().ok().and_then(|dbus_system| {
-            use battery::OrgFreedesktopUPowerDevice;
-            dbus_system
-                .with_proxy(
-                    "org.freedesktop.UPower",
-                    upower_paths().0.as_str(),
-                    time::Duration::from_millis(5000),
-                )
-                .online()
-                .ok()
-        });
-        if let Some(online) = online {
-            if let Some(laptop) = self.get_device() {
-                laptop.set_ac_state(online);
-            }
-            self.change_idle = true;
-            let config: Option<config::PowerConfig> = self.get_ac_config(online as usize);
-            if let Some(config) = config {
-                if let Some(laptop) = self.get_device() {
-                    laptop.set_config(config);
-                }
-            }
+        if let Some(online) = ac_online() {
+            self.set_ac_state(online);
+        }
+    }
+
+    /// Applies the AC state if it differs from the current one.
+    pub fn sync_ac_state(&mut self, online: bool) {
+        if self.get_device().map(|laptop| laptop.get_ac_state()) != Some(online as usize) {
+            info!("AC0 online: {:?}", online);
+            self.set_ac_state(online);
         }
     }
 
