@@ -28,7 +28,7 @@ use widgets::*;
 const SPLASH_SECS: f64 = 3.0;
 
 /// What the connected laptop supports.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DeviceInfo {
     pub name: String,
     pub can_boost: bool,
@@ -144,7 +144,7 @@ pub struct Ctx {
     pub temp: Signal<Option<f64>>,
     pub editing: Signal<bool>,
     pub draft: Signal<String>,
-    pub device: DeviceInfo,
+    pub device: Signal<DeviceInfo>,
 }
 
 impl Ctx {
@@ -172,7 +172,7 @@ impl Ctx {
         });
         let profile = self.store.get_untracked().active_profile().clone();
         profile.apply_all(
-            self.device.has_battery_optimizer,
+            self.device.get_untracked().has_battery_optimizer,
             self.pad.get_untracked().present,
         );
         self.daemon_ok.set(daemon::is_running());
@@ -189,10 +189,12 @@ impl Ctx {
             self.pad.set_if_changed(pad);
         }
         if running && !was_running {
+            // The daemon may have started after the app, so detect the laptop again.
+            self.device.set_if_changed(DeviceInfo::detect());
             // The daemon restarted and lost its state, so write the active profile back.
             let profile = self.store.get_untracked().active_profile().clone();
             profile.apply_all(
-                self.device.has_battery_optimizer,
+                self.device.get_untracked().has_battery_optimizer,
                 self.pad.get_untracked().present,
             );
         }
@@ -254,7 +256,7 @@ fn Shell(state: AppState) -> Element {
         temp: use_signal(|| None),
         editing: use_signal(|| false),
         draft: use_signal(String::new),
-        device: state.device.clone(),
+        device: use_signal(|| state.device.clone()),
     };
     provide_context(ctx.clone());
     CURRENT.with(|c| *c.borrow_mut() = Some(ctx.clone()));
@@ -375,7 +377,7 @@ fn TopBar() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
     let page = ctx.page.get();
     let pad_present = ctx.pad.get().present;
-    let device_label = ctx.device.name.to_uppercase().replace("RAZER ", "");
+    let device_label = ctx.device.get().name.to_uppercase().replace("RAZER ", "");
     let top_tab = |label: String, glyph: String, selected: bool, target: Page| {
         let page_signal = ctx.page;
         let color = if selected { TEXT } else { TEXT_DIM };
@@ -414,7 +416,7 @@ fn TitleBar() -> Element {
     rsx! {
         Border { background: NAV_BAR, padding: (16.0, 8.0),
             Grid { column_definitions: "*,Auto,*",
-                TextBlock { Grid.column: 1, text: ctx.device.name.to_uppercase(), font_size: 17.0, letter_spacing: 2.0, foreground: TEXT }
+                TextBlock { Grid.column: 1, text: ctx.device.get().name.to_uppercase(), font_size: 17.0, letter_spacing: 2.0, foreground: TEXT }
             }
         }
     }
@@ -462,7 +464,7 @@ fn ProfileBar() -> Element {
             page == Page::Lighting,
             Page::Lighting,
         ));
-        if ctx.device.has_battery_optimizer {
+        if ctx.device.get().has_battery_optimizer {
             nav.push(nav_pill(
                 &ctx,
                 "BATTERY",

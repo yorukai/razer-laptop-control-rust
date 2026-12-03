@@ -93,7 +93,7 @@ fn Performance() -> Element {
     let mode = power.mode;
     let fan_available = power.fan_control_available();
     let manual = power.fan_enabled;
-    let cpu_levels: &[&str] = if ctx.device.can_boost {
+    let cpu_levels: &[&str] = if ctx.device.get().can_boost {
         &BOOSTS
     } else {
         &BOOSTS[..3]
@@ -209,7 +209,7 @@ fn Lighting() -> Element {
                         );
                     })}
                 }
-                if ctx.device.has_logo {
+                if ctx.device.get().has_logo {
                     {setting_row("LOGO", combo(i32::from(power.logo), logos, move |i| {
                         let value = i as u8;
                         let plugged = logo_ctx.plugged.get_untracked();
