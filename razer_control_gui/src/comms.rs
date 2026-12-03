@@ -1,6 +1,8 @@
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::time::Duration;
 
 /// Razer laptop control socket path
 pub const SOCKET_PATH: &str = "/tmp/razercontrol-socket";
@@ -210,55 +212,76 @@ pub fn create() -> Option<UnixListener> {
     None
 }
 
+/// Starts every message, so a client or daemon of another version is rejected instead of misread.
+const MAGIC: [u8; 4] = *b"RZLC";
+/// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
+const PROTOCOL_VERSION: u32 = 2;
+const MAX_MESSAGE_LEN: usize = 64 * 1024;
+const HEADER_LEN: usize = 12;
+/// How long a client waits for the daemon before giving up.
+const CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn invalid(message: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
+}
+
+/// Writes one message: magic, protocol version, payload length and the bincode payload.
+pub fn write_message<T: Serialize>(stream: &mut impl Write, value: &T) -> io::Result<()> {
+    let payload = razer_laptop::wire::serialize(value).map_err(|e| invalid(e.to_string()))?;
+    if payload.len() > MAX_MESSAGE_LEN {
+        return Err(invalid(format!(
+            "message too large ({} bytes)",
+            payload.len()
+        )));
+    }
+    let mut message = Vec::with_capacity(HEADER_LEN + payload.len());
+    message.extend_from_slice(&MAGIC);
+    message.extend_from_slice(&PROTOCOL_VERSION.to_le_bytes());
+    message.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    message.extend_from_slice(&payload);
+    stream.write_all(&message)?;
+    stream.flush()
+}
+
+/// Reads one complete message written by `write_message`. A connection that closes early,
+/// a different protocol version or trailing bytes are errors.
+pub fn read_message<T: DeserializeOwned>(stream: &mut impl Read) -> io::Result<T> {
+    let mut header = [0u8; HEADER_LEN];
+    stream.read_exact(&mut header)?;
+    if header[0..4] != MAGIC {
+        return Err(invalid("not a razercontrol message".into()));
+    }
+    let version = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
+    if version != PROTOCOL_VERSION {
+        return Err(invalid(format!(
+            "protocol version {version} does not match {PROTOCOL_VERSION}, update the daemon and the app together"
+        )));
+    }
+    let len = u32::from_le_bytes([header[8], header[9], header[10], header[11]]) as usize;
+    if len > MAX_MESSAGE_LEN {
+        return Err(invalid(format!("message too large ({len} bytes)")));
+    }
+    let mut payload = vec![0u8; len];
+    stream.read_exact(&mut payload)?;
+    razer_laptop::wire::deserialize(&payload).map_err(|e| invalid(e.to_string()))
+}
+
 #[allow(dead_code)]
 pub fn send_to_daemon(command: DaemonCommand, mut sock: UnixStream) -> Option<DaemonResponse> {
-    if let Ok(encoded) = razer_laptop::wire::serialize(&command) {
-        if sock.write_all(&encoded).is_ok() {
-            let mut buf = [0u8; 4096];
-            return match sock.read(&mut buf) {
-                Ok(readed) if readed > 0 => read_from_socked_resp(&buf[0..readed]),
-                Ok(_) => {
-                    eprintln!("No response from daemon");
-                    None
-                }
-                Err(_) => {
-                    eprintln!("Read failed!");
-                    None
-                }
-            };
-        } else {
-            eprintln!("Socket write failed!");
-        }
+    // A stalled daemon must not freeze the app or the CLI.
+    let _ = sock.set_read_timeout(Some(CLIENT_TIMEOUT));
+    let _ = sock.set_write_timeout(Some(CLIENT_TIMEOUT));
+    if let Err(error) = write_message(&mut sock, &command) {
+        eprintln!("Sending to the daemon failed: {error}");
+        return None;
     }
-    None
-}
-
-/// Deserializes incomming bytes in order to return
-/// a `DaemonResponse`. None is returned if deserializing failed
-fn read_from_socked_resp(bytes: &[u8]) -> Option<DaemonResponse> {
-    match razer_laptop::wire::deserialize::<DaemonResponse>(bytes) {
-        Ok(res) => {
-            println!("RES: {:?}", res);
-            Some(res)
+    match read_message::<DaemonResponse>(&mut sock) {
+        Ok(response) => {
+            println!("RES: {:?}", response);
+            Some(response)
         }
-        Err(e) => {
-            println!("RES ERROR: {}", e);
-            None
-        }
-    }
-}
-
-/// Deserializes incomming bytes in order to return
-/// a `DaemonCommand`. None is returned if deserializing failed
-#[allow(dead_code)]
-pub fn read_from_socket_req(bytes: &[u8]) -> Option<DaemonCommand> {
-    match razer_laptop::wire::deserialize::<DaemonCommand>(bytes) {
-        Ok(res) => {
-            println!("REQ: {:?}", res);
-            Some(res)
-        }
-        Err(e) => {
-            println!("REQ ERROR: {}", e);
+        Err(error) => {
+            eprintln!("No valid response from the daemon: {error}");
             None
         }
     }

@@ -1,4 +1,3 @@
-use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
@@ -365,20 +364,19 @@ fn handle_data(mut stream: UnixStream) {
     let timeout = Some(time::Duration::from_secs(2));
     let _ = stream.set_read_timeout(timeout);
     let _ = stream.set_write_timeout(timeout);
-    let mut buffer = [0u8; 4096];
-    if stream.read(&mut buffer).is_err() {
-        return;
-    }
-
-    if let Some(cmd) = comms::read_from_socket_req(&buffer) {
-        if let Some(s) = process_client_request(cmd) {
-            if let Ok(x) = razer_laptop::wire::serialize(&s) {
-                let result = stream.write_all(&x);
-
-                if let Err(error) = result {
-                    println!("Client disconnected with error: {error}");
-                }
-            }
+    let cmd = match comms::read_message::<comms::DaemonCommand>(&mut stream) {
+        Ok(cmd) => cmd,
+        // Connecting without sending anything is how clients check that the daemon runs.
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return,
+        Err(error) => {
+            warn!("Ignoring an invalid request: {error}");
+            return;
+        }
+    };
+    debug!("REQ: {:?}", cmd);
+    if let Some(response) = process_client_request(cmd) {
+        if let Err(error) = comms::write_message(&mut stream, &response) {
+            println!("Client disconnected with error: {error}");
         }
     }
 }

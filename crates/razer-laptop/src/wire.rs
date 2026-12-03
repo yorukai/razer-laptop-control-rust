@@ -14,8 +14,13 @@ pub fn serialize<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, EncodeError>
     bincode_next::serde::encode_to_vec(value, config::standard())
 }
 
+/// Decodes a complete message; leftover bytes mean it was not the message it claimed to be.
 pub fn deserialize<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, DecodeError> {
-    bincode_next::serde::decode_from_slice(bytes, config::standard()).map(|(value, _)| value)
+    let (value, read) = bincode_next::serde::decode_from_slice(bytes, config::standard())?;
+    if read != bytes.len() {
+        return Err(DecodeError::Other("trailing bytes after the message"));
+    }
+    Ok(value)
 }
 
 pub fn serialize_hid<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, EncodeError> {

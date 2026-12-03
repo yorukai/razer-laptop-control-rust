@@ -19,8 +19,9 @@ fn send(command: DaemonCommand) -> Option<DaemonResponse> {
     comms::send_to_daemon(command, socket)
 }
 
+/// True if a daemon answers that speaks the same protocol version.
 pub fn is_running() -> bool {
-    comms::try_bind().is_ok()
+    device_name().is_some()
 }
 
 pub fn device_name() -> Option<String> {
