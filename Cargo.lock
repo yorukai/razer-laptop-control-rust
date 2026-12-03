@@ -1583,7 +1583,7 @@ dependencies = [
 
 [[package]]
 name = "razer-settings"
-version = "1.0.3"
+version = "1.1.0"
 dependencies = [
  "ferroui-base",
  "ferroui-controls",
