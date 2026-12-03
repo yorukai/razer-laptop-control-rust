@@ -1,16 +1,27 @@
-//! The binary encoding used on the daemon socket and for HID reports.
-//! The legacy configuration keeps the byte layout of bincode 1.x.
+//! The binary encodings used by the project.
+//!
+//! The daemon socket uses the standard bincode configuration. HID reports need a fixed layout,
+//! so they use fixed-width integers.
 
-use bincode_next::config::legacy;
+use bincode_next::config::{self, Configuration, Fixint, LittleEndian};
+use bincode_next::error::{DecodeError, EncodeError};
 
-pub fn serialize<T: serde::Serialize>(
-    value: &T,
-) -> Result<Vec<u8>, bincode_next::error::EncodeError> {
-    bincode_next::serde::encode_to_vec(value, legacy())
+fn hid() -> Configuration<LittleEndian, Fixint> {
+    config::standard().with_fixed_int_encoding()
 }
 
-pub fn deserialize<T: serde::de::DeserializeOwned>(
-    bytes: &[u8],
-) -> Result<T, bincode_next::error::DecodeError> {
-    bincode_next::serde::decode_from_slice(bytes, legacy()).map(|(value, _)| value)
+pub fn serialize<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, EncodeError> {
+    bincode_next::serde::encode_to_vec(value, config::standard())
+}
+
+pub fn deserialize<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, DecodeError> {
+    bincode_next::serde::decode_from_slice(bytes, config::standard()).map(|(value, _)| value)
+}
+
+pub fn serialize_hid<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, EncodeError> {
+    bincode_next::serde::encode_to_vec(value, hid())
+}
+
+pub fn deserialize_hid<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, DecodeError> {
+    bincode_next::serde::decode_from_slice(bytes, hid()).map(|(value, _)| value)
 }

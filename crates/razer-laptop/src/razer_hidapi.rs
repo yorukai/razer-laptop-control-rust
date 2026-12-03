@@ -49,7 +49,7 @@ impl RazerPacket {
 
     fn calc_crc(&mut self) -> Vec<u8> {
         let mut res: u8 = 0x00;
-        let buf: Vec<u8> = crate::wire::serialize(self).unwrap();
+        let buf: Vec<u8> = crate::wire::serialize_hid(self).unwrap();
         debug_assert!(buf.len() == 91);
 
         for byte in buf.iter().skip(2).copied() {
@@ -120,7 +120,7 @@ impl RazerHidapi {
             anyhow::bail!("invalid report length. Expected: 91, got: {size}");
         }
 
-        let response = crate::wire::deserialize::<RazerPacket>(&temp_buf)
+        let response = crate::wire::deserialize_hid::<RazerPacket>(&temp_buf)
             .context("failed to deserialize packet")?;
 
         // when request bho status the response command id is different from the request command id...
