@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 service = { path = "../../razer_control_gui" }
+razer-laptop = { path = "../razer-laptop" }
 ferroui-base = "=0.5.0"
 ferroui-controls = "=0.5.0"
 ferroui-view = { version = "=0.5.0", features = ["desktop"] }
@@ -18,7 +19,6 @@ ferroui-desktop = "=0.5.0"
 ferroui-wayland = "=0.5.0"
 serde = { workspace = true }
 serde_json = "1.0"
-bincode = { workspace = true }
 
 [lints]
 workspace = true

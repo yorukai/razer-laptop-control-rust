@@ -13,5 +13,5 @@ hidapi = { version = "2.6.5", default-features = false, features = [
 anyhow = { workspace = true }
 log = { workspace = true }
 serde = { workspace = true }
-bincode = "1.3.3"
+bincode-next = { workspace = true }
 serde-big-array = "0.5.1"

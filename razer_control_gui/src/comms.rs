@@ -201,7 +201,7 @@ pub fn create() -> Option<UnixListener> {
 
 #[allow(dead_code)]
 pub fn send_to_daemon(command: DaemonCommand, mut sock: UnixStream) -> Option<DaemonResponse> {
-    if let Ok(encoded) = bincode::serialize(&command) {
+    if let Ok(encoded) = razer_laptop::wire::serialize(&command) {
         if sock.write_all(&encoded).is_ok() {
             let mut buf = [0u8; 4096];
             return match sock.read(&mut buf) {
@@ -225,7 +225,7 @@ pub fn send_to_daemon(command: DaemonCommand, mut sock: UnixStream) -> Option<Da
 /// Deserializes incomming bytes in order to return
 /// a `DaemonResponse`. None is returned if deserializing failed
 fn read_from_socked_resp(bytes: &[u8]) -> Option<DaemonResponse> {
-    match bincode::deserialize::<DaemonResponse>(bytes) {
+    match razer_laptop::wire::deserialize::<DaemonResponse>(bytes) {
         Ok(res) => {
             println!("RES: {:?}", res);
             Some(res)
@@ -241,7 +241,7 @@ fn read_from_socked_resp(bytes: &[u8]) -> Option<DaemonResponse> {
 /// a `DaemonCommand`. None is returned if deserializing failed
 #[allow(dead_code)]
 pub fn read_from_socket_req(bytes: &[u8]) -> Option<DaemonCommand> {
-    match bincode::deserialize::<DaemonCommand>(bytes) {
+    match razer_laptop::wire::deserialize::<DaemonCommand>(bytes) {
         Ok(res) => {
             println!("REQ: {:?}", res);
             Some(res)

@@ -364,7 +364,7 @@ fn handle_data(mut stream: UnixStream) {
 
     if let Some(cmd) = comms::read_from_socket_req(&buffer) {
         if let Some(s) = process_client_request(cmd) {
-            if let Ok(x) = bincode::serialize(&s) {
+            if let Ok(x) = razer_laptop::wire::serialize(&s) {
                 let result = stream.write_all(&x);
 
                 if let Err(error) = result {

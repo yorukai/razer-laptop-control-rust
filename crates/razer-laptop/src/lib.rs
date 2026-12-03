@@ -6,6 +6,7 @@ use crate::razer_hidapi::RazerHidapi;
 
 // TODO: Pub? Review how to export this
 pub mod razer_hidapi;
+pub mod wire;
 
 const RAZER_VENDOR_ID: u16 = 0x1532;
 
