@@ -179,18 +179,15 @@ pub enum DaemonResponse {
     },
 }
 
-#[allow(dead_code)]
 pub fn bind() -> Option<UnixStream> {
     UnixStream::connect(SOCKET_PATH).ok()
 }
 
-#[allow(dead_code)]
 /// We use this from the app, but it should replace bind
 pub fn try_bind() -> std::io::Result<UnixStream> {
     UnixStream::connect(SOCKET_PATH)
 }
 
-#[allow(dead_code)]
 pub fn create() -> Option<UnixListener> {
     if std::fs::metadata(SOCKET_PATH).is_ok() {
         if UnixStream::connect(SOCKET_PATH).is_ok() {
@@ -266,7 +263,6 @@ pub fn read_message<T: DeserializeOwned>(stream: &mut impl Read) -> io::Result<T
     razer_laptop::wire::deserialize(&payload).map_err(|e| invalid(e.to_string()))
 }
 
-#[allow(dead_code)]
 pub fn send_to_daemon(command: DaemonCommand, mut sock: UnixStream) -> Option<DaemonResponse> {
     // A stalled daemon must not freeze the app or the CLI.
     let _ = sock.set_read_timeout(Some(CLIENT_TIMEOUT));

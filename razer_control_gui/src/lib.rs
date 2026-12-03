@@ -2,6 +2,8 @@
 
 use std::fs;
 
+pub mod comms;
+
 use serde::{Deserialize, Serialize};
 
 const EMBEDDED_DEVICE_DATA: &str = include_str!("../data/devices/laptops.json");

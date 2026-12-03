@@ -9,9 +9,6 @@ mod settings;
 mod tray;
 mod ui;
 
-#[path = "../../../razer_control_gui/src/comms.rs"]
-mod comms;
-
 use ferroui_view::prelude::*;
 
 fn main() {

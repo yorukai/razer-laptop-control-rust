@@ -1,6 +1,6 @@
 //! Typed client for the razer daemon socket.
 
-use crate::comms::{self, DaemonCommand, DaemonResponse};
+use service::comms::{self, DaemonCommand, DaemonResponse};
 
 /// Fixed AC indexes used by the daemon protocol.
 pub const AC_BATTERY: usize = 0;

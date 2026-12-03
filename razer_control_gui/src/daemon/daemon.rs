@@ -9,8 +9,8 @@ use log::*;
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
-#[path = "../comms.rs"]
-mod comms;
+use service::comms;
+
 mod config;
 mod dbus_generated;
 mod device;

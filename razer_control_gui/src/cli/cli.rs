@@ -2,8 +2,7 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser};
 
 mod args;
-#[path = "../comms.rs"]
-mod comms;
+use service::comms;
 
 use args::*;
 use razer_laptop::razer_devices;
