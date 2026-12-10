@@ -307,6 +307,12 @@ fn run_battery_monitor() -> Result<(), dbus::Error> {
                 if let Some(perc) = perc {
                     info!("Battery percentage: {:.1}", perc);
                 }
+                if ["Percentage", "State", "EnergyRate"]
+                    .iter()
+                    .any(|name| h.changed_properties.contains_key(*name))
+                {
+                    events::notify(comms::DaemonEvent::BatteryStatusChanged);
+                }
                 true
             },
         )?;
@@ -559,5 +565,8 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
         }
         // Handled by handle_data, since it keeps the connection.
         comms::DaemonCommand::Subscribe => None,
+        comms::DaemonCommand::GetBatteryStatus => Some(comms::DaemonResponse::GetBatteryStatus {
+            status: d.battery_status(),
+        }),
     }
 }

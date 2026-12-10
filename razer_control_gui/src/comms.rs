@@ -94,6 +94,7 @@ pub enum DaemonCommand {
     /// Keeps the connection open: the daemon answers `Subscribed`, then sends a `DaemonEvent`
     /// whenever something a client shows changes.
     Subscribe,
+    GetBatteryStatus,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -181,6 +182,39 @@ pub enum DaemonResponse {
         result: bool,
     },
     Subscribed,
+    GetBatteryStatus {
+        status: Option<BatteryStatus>,
+    },
+}
+
+/// The laptop battery, as the kernel reports it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct BatteryStatus {
+    pub percentage: u8,
+    pub state: ChargeState,
+    pub plugged_in: bool,
+    /// Watts flowing into or out of the battery, if the kernel reports it.
+    pub power_watts: Option<f32>,
+    /// The last time the daemon found another charge limit in the firmware and restored it.
+    pub limit_restored: Option<LimitRestore>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChargeState {
+    Charging,
+    Discharging,
+    /// Plugged in, but the battery is not charging, usually because of the charge limit.
+    NotCharging,
+    Full,
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LimitRestore {
+    pub unix_time: u64,
+    /// What the firmware had instead.
+    pub found_enabled: bool,
+    pub found_threshold: u8,
 }
 
 /// Sent to subscribed clients, which then ask for the new state.
@@ -190,6 +224,8 @@ pub enum DaemonEvent {
     CoolingPadChanged,
     /// The battery charge limit was set or restored.
     BatteryHealthChanged,
+    /// The battery level, charging state or power source changed.
+    BatteryStatusChanged,
 }
 
 pub fn bind() -> Option<UnixStream> {
@@ -225,7 +261,7 @@ pub fn create() -> Option<UnixListener> {
 /// Starts every message, so a client or daemon of another version is rejected instead of misread.
 const MAGIC: [u8; 4] = *b"RZLC";
 /// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
-const PROTOCOL_VERSION: u32 = 3;
+const PROTOCOL_VERSION: u32 = 4;
 const MAX_MESSAGE_LEN: usize = 64 * 1024;
 const HEADER_LEN: usize = 12;
 /// How long a client waits for the daemon before giving up.

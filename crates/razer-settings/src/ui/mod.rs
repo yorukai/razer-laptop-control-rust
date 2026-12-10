@@ -169,6 +169,7 @@ pub struct Ctx {
     pub device: Signal<DeviceInfo>,
     pub status: Signal<Vec<status::Check>>,
     pub battery_actual: Signal<Option<(bool, u8)>>,
+    pub battery_status: Signal<Option<daemon::BatteryStatus>>,
 }
 
 impl Ctx {
@@ -212,6 +213,8 @@ impl Ctx {
                 // Things may have changed while it was away.
                 self.refresh_pad();
                 self.battery_actual.set_if_changed(daemon::get_bho());
+                self.battery_status
+                    .set_if_changed(daemon::get_battery_status());
                 if !was_running {
                     status::refresh();
                     // The daemon may have started after the app, so detect the laptop again.
@@ -227,11 +230,16 @@ impl Ctx {
             daemon::Event::Disconnected => {
                 self.daemon_ok.set_if_changed(false);
                 self.battery_actual.set_if_changed(None);
+                self.battery_status.set_if_changed(None);
                 status::refresh();
             }
             daemon::Event::Changed(DaemonEvent::CoolingPadChanged) => self.refresh_pad(),
             daemon::Event::Changed(DaemonEvent::BatteryHealthChanged) => {
                 self.battery_actual.set_if_changed(daemon::get_bho());
+            }
+            daemon::Event::Changed(DaemonEvent::BatteryStatusChanged) => {
+                self.battery_status
+                    .set_if_changed(daemon::get_battery_status());
             }
         }
     }
@@ -319,6 +327,7 @@ fn Shell(state: AppState) -> Element {
         device: use_signal(|| state.device.clone()),
         status: use_signal(Vec::new),
         battery_actual: use_signal(|| None),
+        battery_status: use_signal(|| None),
     };
     provide_context(ctx.clone());
     CURRENT.with(|c| *c.borrow_mut() = Some(ctx.clone()));

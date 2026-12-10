@@ -4,6 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use service::comms::{self, DaemonCommand, DaemonEvent, DaemonResponse, RequestError};
+pub use service::comms::{BatteryStatus, ChargeState};
 
 /// Fixed AC indexes used by the daemon protocol.
 pub const AC_BATTERY: usize = 0;
@@ -168,6 +169,13 @@ pub fn set_effect(name: &str, params: Vec<u8>) -> bool {
         }),
         Some(DaemonResponse::SetEffect { result: true })
     )
+}
+
+pub fn get_battery_status() -> Option<BatteryStatus> {
+    match send(DaemonCommand::GetBatteryStatus)? {
+        DaemonResponse::GetBatteryStatus { status } => status,
+        _ => None,
+    }
 }
 
 pub fn get_bho() -> Option<(bool, u8)> {

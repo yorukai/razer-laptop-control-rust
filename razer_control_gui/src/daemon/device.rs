@@ -8,7 +8,7 @@ use hidapi::HidApi;
 use razer_laptop::razer_devices;
 use razer_laptop::razer_hidapi::RazerHidapi;
 use razer_laptop::razer_hidapi::RazerPacket;
-use service::comms::DaemonEvent;
+use service::comms::{BatteryStatus, ChargeState, DaemonEvent, LimitRestore};
 use service::SupportedDevice;
 use std::{ffi::CString, io, time};
 
@@ -85,6 +85,48 @@ pub fn ac_online() -> Option<bool> {
     })
 }
 
+/// The laptop battery from sysfs. Batteries of other devices, like a wireless mouse, have the
+/// scope "Device".
+fn read_battery() -> Option<BatteryStatus> {
+    let read = |path: &std::path::Path, name: &str| {
+        std::fs::read_to_string(path.join(name))
+            .ok()
+            .map(|value| value.trim().to_string())
+    };
+    let number = |path: &std::path::Path, name: &str| read(path, name)?.parse::<f64>().ok();
+    let supplies: Vec<_> = std::fs::read_dir("/sys/class/power_supply")
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    let battery = supplies.iter().find(|path| {
+        read(path, "type").as_deref() == Some("Battery")
+            && read(path, "scope").as_deref() != Some("Device")
+            && read(path, "present").as_deref() != Some("0")
+    })?;
+    let plugged_in = supplies.iter().any(|path| {
+        read(path, "type").as_deref() == Some("Mains")
+            && read(path, "online").as_deref() == Some("1")
+    });
+    let state = match read(battery, "status").as_deref() {
+        Some("Charging") => ChargeState::Charging,
+        Some("Discharging") => ChargeState::Discharging,
+        Some("Not charging") => ChargeState::NotCharging,
+        Some("Full") => ChargeState::Full,
+        _ => ChargeState::Unknown,
+    };
+    // In µW, or µA times µV.
+    let power = number(battery, "power_now")
+        .or_else(|| Some(number(battery, "current_now")? * number(battery, "voltage_now")? / 1e6));
+    Some(BatteryStatus {
+        percentage: number(battery, "capacity")?.clamp(0.0, 100.0) as u8,
+        state,
+        plugged_in,
+        power_watts: power.map(|microwatts| (microwatts.abs() / 1e6) as f32),
+        limit_restored: None,
+    })
+}
+
 /// Enumerates the HID interfaces of connected cooling pads.
 pub fn scan_cooling_pads() -> Option<(HidApi, Vec<(CString, i32)>)> {
     let hid_api = match HidApi::new() {
@@ -123,6 +165,7 @@ pub struct DeviceManager {
     pub active_id: u32,
     add_active: bool,
     pub change_idle: bool,
+    last_bho_restore: Option<LimitRestore>,
 }
 
 impl DeviceManager {
@@ -140,6 +183,7 @@ impl DeviceManager {
             active_id: 0,
             add_active: false,
             change_idle: false,
+            last_bho_restore: None,
         }
     }
 
@@ -573,6 +617,7 @@ impl DeviceManager {
         if self.get_device().map(|laptop| laptop.get_ac_state()) != Some(online as usize) {
             info!("AC0 online: {:?}", online);
             self.set_ac_state(online);
+            events::notify(DaemonEvent::BatteryStatusChanged);
         }
     }
 
@@ -619,7 +664,21 @@ impl DeviceManager {
             wanted.enabled, wanted.threshold
         );
         laptop.set_bho(wanted.enabled, wanted.threshold);
+        self.last_bho_restore = Some(LimitRestore {
+            unix_time: time::SystemTime::now()
+                .duration_since(time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
+            found_enabled: actual.0,
+            found_threshold: actual.1,
+        });
         events::notify(DaemonEvent::BatteryHealthChanged);
+        events::notify(DaemonEvent::BatteryStatusChanged);
+    }
+
+    pub fn battery_status(&self) -> Option<BatteryStatus> {
+        let mut status = read_battery()?;
+        status.limit_restored = self.last_bho_restore;
+        Some(status)
     }
 
     pub fn get_bho_handler(&mut self) -> Option<(bool, u8)> {

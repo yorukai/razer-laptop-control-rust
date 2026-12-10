@@ -258,7 +258,12 @@ fn Lighting() -> Element {
 fn Battery() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
     let readback_ctx = ctx.clone();
-    use_hook(move || readback_ctx.battery_actual.set(daemon::get_bho()));
+    use_hook(move || {
+        readback_ctx.battery_actual.set(daemon::get_bho());
+        readback_ctx
+            .battery_status
+            .set(daemon::get_battery_status());
+    });
     let battery = ctx.store.get().active_profile().battery.clone();
     let switch_ctx = ctx.clone();
     let slider_ctx = ctx.clone();
@@ -284,6 +289,8 @@ fn Battery() -> Element {
     };
 
     rsx! {
+        StackPanel {
+        BatteryStatusCard {}
         Card { width: WIDTH,
             {toggle_title("Battery Health Optimizer", battery.health_optimizer, true, move |on| {
                 if switch_ctx.store.get_untracked().active_profile().battery.health_optimizer == on { return; }
@@ -316,7 +323,86 @@ fn Battery() -> Element {
                 }
             }
         }
+        }
     }
+}
+
+/// The battery level and whether it charges, so a limit that stops charging too early shows.
+#[component(rerender)]
+fn BatteryStatusCard() -> Element {
+    let ctx = use_context::<Ctx>().expect("context");
+    let Some(status) = ctx.battery_status.get() else {
+        return rsx! { Border {} };
+    };
+    let battery = ctx.store.get().active_profile().battery.clone();
+    let limit = battery.health_optimizer.then_some(battery.threshold);
+    let watts = status
+        .power_watts
+        .filter(|watts| *watts >= 0.5)
+        .map(|watts| format!("{watts:.0} W"));
+    let (state, color) = match status.state {
+        daemon::ChargeState::Charging => (
+            watts.map_or("Charging".into(), |w| format!("Charging at {w}")),
+            SUCCESS,
+        ),
+        daemon::ChargeState::Discharging => (
+            watts.map_or("On battery".into(), |w| format!("On battery, using {w}")),
+            TEXT,
+        ),
+        daemon::ChargeState::Full => ("Fully charged".into(), SUCCESS),
+        // The firmware only starts charging again a few percent below the limit.
+        daemon::ChargeState::NotCharging => match limit {
+            Some(limit) if status.percentage + 5 < limit => (
+                format!("Not charging, although the battery is below the {limit}% limit"),
+                WARNING,
+            ),
+            Some(limit) => (format!("Held at the {limit}% charge limit"), SUCCESS),
+            None => ("Plugged in, not charging".into(), TEXT),
+        },
+        daemon::ChargeState::Unknown if status.plugged_in => ("Plugged in".into(), TEXT),
+        daemon::ChargeState::Unknown => ("On battery".into(), TEXT),
+    };
+    let restored = status.limit_restored.map(|restore| {
+        let found = if restore.found_enabled {
+            format!("{}%", restore.found_threshold)
+        } else {
+            "off".into()
+        };
+        format!(
+            "The firmware had the charge limit at {found}, so BladeControl restored it {}.",
+            ago(restore.unix_time)
+        )
+    });
+
+    rsx! {
+        Card { width: WIDTH,
+            {section_title("Battery Status")}
+            Grid { column_definitions: "Auto,*", margin: (0.0, 16.0, 0.0, 0.0),
+                TextBlock { text: format!("{}%", status.percentage), font_size: 34.0, foreground: TEXT,
+                    vertical_alignment: VerticalAlignment::Center, margin: (0.0, 0.0, 20.0, 0.0) }
+                TextBlock { Grid.column: 1, text: state, font_size: 15.0, foreground: color,
+                    vertical_alignment: VerticalAlignment::Center, text_wrapping: ferroui_base::media::TextWrapping::Wrap }
+            }
+            if let Some(restored) = restored {
+                Border { margin: (0.0, 12.0, 0.0, 0.0), {dim_text(restored, 13.0)} }
+            }
+        }
+    }
+}
+
+/// "just now", "5 minutes ago", ... for a Unix time.
+fn ago(unix_time: u64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let minutes = now.saturating_sub(unix_time) / 60;
+    let (count, unit) = match minutes {
+        0 => return "just now".into(),
+        1..60 => (minutes, "minute"),
+        60..1440 => (minutes / 60, "hour"),
+        _ => (minutes / 1440, "day"),
+    };
+    format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
 }
 
 #[component(rerender)]
