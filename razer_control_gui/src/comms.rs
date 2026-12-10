@@ -272,10 +272,7 @@ pub fn send_to_daemon(command: DaemonCommand, mut sock: UnixStream) -> Option<Da
         return None;
     }
     match read_message::<DaemonResponse>(&mut sock) {
-        Ok(response) => {
-            println!("RES: {:?}", response);
-            Some(response)
-        }
+        Ok(response) => Some(response),
         Err(error) => {
             eprintln!("No valid response from the daemon: {error}");
             None
