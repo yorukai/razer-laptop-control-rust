@@ -2,11 +2,13 @@
 use crate::battery;
 use crate::config;
 use crate::dbus_mutter_idlemonitor;
+use crate::events;
 use dbus::blocking::Connection;
 use hidapi::HidApi;
 use razer_laptop::razer_devices;
 use razer_laptop::razer_hidapi::RazerHidapi;
 use razer_laptop::razer_hidapi::RazerPacket;
+use service::comms::DaemonEvent;
 use service::SupportedDevice;
 use std::{ffi::CString, io, time};
 
@@ -592,6 +594,7 @@ impl DeviceManager {
                     eprintln!("Error write config {:?}", e);
                 }
             }
+            events::notify(DaemonEvent::BatteryHealthChanged);
         }
         ok
     }
@@ -616,6 +619,7 @@ impl DeviceManager {
             wanted.enabled, wanted.threshold
         );
         laptop.set_bho(wanted.enabled, wanted.threshold);
+        events::notify(DaemonEvent::BatteryHealthChanged);
     }
 
     pub fn get_bho_handler(&mut self) -> Option<(bool, u8)> {
@@ -663,11 +667,13 @@ impl DeviceManager {
                 self.cooling_pad = Some(cooling_pad);
                 info!("Cooling pad connected on interface {}", interface_number);
                 self.restore_cooling_pad();
+                events::notify(DaemonEvent::CoolingPadChanged);
             }
             (Some(_), None) => {
                 self.cooling_pad = None;
                 self.cooling_pad_restore_pending = false;
                 info!("Cooling pad disconnected");
+                events::notify(DaemonEvent::CoolingPadChanged);
             }
             (None, None) => {}
         }
@@ -728,6 +734,7 @@ impl DeviceManager {
                 eprintln!("Error write config {:?}", error);
             }
         }
+        events::notify(DaemonEvent::CoolingPadChanged);
 
         self.cooling_pad
             .as_mut()
@@ -815,6 +822,7 @@ impl DeviceManager {
                 eprintln!("Error write config {:?}", error);
             }
         }
+        events::notify(DaemonEvent::CoolingPadChanged);
 
         self.cooling_pad.as_mut().is_some_and(|cooling_pad| {
             if effect == "static" {

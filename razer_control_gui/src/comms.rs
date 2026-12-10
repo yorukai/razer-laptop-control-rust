@@ -91,6 +91,9 @@ pub enum DaemonCommand {
         name: String,
         params: Vec<u8>,
     },
+    /// Keeps the connection open: the daemon answers `Subscribed`, then sends a `DaemonEvent`
+    /// whenever something a client shows changes.
+    Subscribe,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -177,6 +180,16 @@ pub enum DaemonResponse {
     SetCoolingPadEffect {
         result: bool,
     },
+    Subscribed,
+}
+
+/// Sent to subscribed clients, which then ask for the new state.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DaemonEvent {
+    /// The cooling pad was connected or disconnected, or its settings changed.
+    CoolingPadChanged,
+    /// The battery charge limit was set or restored.
+    BatteryHealthChanged,
 }
 
 pub fn bind() -> Option<UnixStream> {
@@ -212,7 +225,7 @@ pub fn create() -> Option<UnixListener> {
 /// Starts every message, so a client or daemon of another version is rejected instead of misread.
 const MAGIC: [u8; 4] = *b"RZLC";
 /// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
-const PROTOCOL_VERSION: u32 = 2;
+const PROTOCOL_VERSION: u32 = 3;
 const MAX_MESSAGE_LEN: usize = 64 * 1024;
 const HEADER_LEN: usize = 12;
 /// How long a client waits for the daemon before giving up.
@@ -314,14 +327,34 @@ pub enum RequestError {
 /// Sends one request to the daemon and waits for its response.
 pub fn request(command: DaemonCommand) -> Result<DaemonResponse, RequestError> {
     let mut sock = try_bind().map_err(|_| RequestError::NotRunning)?;
+    exchange(&mut sock, &command)
+}
+
+/// Subscribes to `DaemonEvent`s. Read them with `read_message`, which blocks until one arrives
+/// and fails once the daemon stops.
+pub fn subscribe() -> Result<UnixStream, RequestError> {
+    let mut sock = try_bind().map_err(|_| RequestError::NotRunning)?;
+    match exchange(&mut sock, &DaemonCommand::Subscribe)? {
+        DaemonResponse::Subscribed => {
+            let _ = sock.set_read_timeout(None);
+            Ok(sock)
+        }
+        _ => Err(RequestError::Failed),
+    }
+}
+
+fn exchange(
+    sock: &mut UnixStream,
+    command: &DaemonCommand,
+) -> Result<DaemonResponse, RequestError> {
     // A stalled daemon must not freeze the app or the CLI.
     let _ = sock.set_read_timeout(Some(CLIENT_TIMEOUT));
     let _ = sock.set_write_timeout(Some(CLIENT_TIMEOUT));
-    if let Err(error) = write_message(&mut sock, &command) {
+    if let Err(error) = write_message(sock, command) {
         eprintln!("Sending to the daemon failed: {error}");
         return Err(RequestError::Failed);
     }
-    read_message::<DaemonResponse>(&mut sock).map_err(|error| {
+    read_message::<DaemonResponse>(sock).map_err(|error| {
         if is_version_mismatch(&error) {
             RequestError::Incompatible
         } else if matches!(

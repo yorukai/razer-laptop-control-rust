@@ -322,6 +322,8 @@ fn Battery() -> Element {
 #[component(rerender)]
 fn CoolingPad() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
+    let temperature_ctx = ctx.clone();
+    use_hook(move || temperature_ctx.watch_temperature());
     let settings = ctx.store.get().active_profile().cooling_pad.clone();
     let effect_ctx = ctx.clone();
     let selected = PAD_EFFECTS

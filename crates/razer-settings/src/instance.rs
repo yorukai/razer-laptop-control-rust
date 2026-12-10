@@ -4,9 +4,12 @@ use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::time::Duration;
 
+/// A request that arrived before the window was ready to handle it.
 static SHOW_REQUESTED: AtomicBool = AtomicBool::new(false);
+static ON_SHOW: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
 fn socket_path() -> PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
@@ -35,7 +38,10 @@ pub fn claim(quiet: bool) -> bool {
                 let mut request = Vec::new();
                 let _ = (&mut stream).take(16).read_to_end(&mut request);
                 if request == b"show" {
-                    SHOW_REQUESTED.store(true, Ordering::SeqCst);
+                    match ON_SHOW.get() {
+                        Some(on_show) => on_show(),
+                        None => SHOW_REQUESTED.store(true, Ordering::SeqCst),
+                    }
                 }
             }
         });
@@ -43,7 +49,11 @@ pub fn claim(quiet: bool) -> bool {
     true
 }
 
-/// True once per request from a second launch.
-pub fn take_show_request() -> bool {
-    SHOW_REQUESTED.swap(false, Ordering::SeqCst)
+/// Calls `on_show`, from the listener thread, for each request from a second launch.
+pub fn on_show_request(on_show: impl Fn() + Send + Sync + 'static) {
+    if ON_SHOW.set(Box::new(on_show)).is_ok() && SHOW_REQUESTED.swap(false, Ordering::SeqCst) {
+        if let Some(on_show) = ON_SHOW.get() {
+            on_show();
+        }
+    }
 }

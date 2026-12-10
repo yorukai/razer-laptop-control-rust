@@ -14,6 +14,7 @@ use service::comms;
 mod config;
 mod dbus_generated;
 mod device;
+mod events;
 mod kbd;
 mod sensors;
 
@@ -374,6 +375,12 @@ fn handle_data(mut stream: UnixStream) {
         }
     };
     debug!("REQ: {:?}", cmd);
+    if matches!(cmd, comms::DaemonCommand::Subscribe) {
+        if comms::write_message(&mut stream, &comms::DaemonResponse::Subscribed).is_ok() {
+            events::add(stream);
+        }
+        return;
+    }
     if let Some(response) = process_client_request(cmd) {
         if let Err(error) = comms::write_message(&mut stream, &response) {
             println!("Client disconnected with error: {error}");
@@ -550,5 +557,7 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
                 result: d.set_cooling_pad_effect(name, params),
             })
         }
+        // Handled by handle_data, since it keeps the connection.
+        comms::DaemonCommand::Subscribe => None,
     }
 }

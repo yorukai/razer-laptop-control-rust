@@ -1,6 +1,9 @@
 //! Typed client for the razer daemon socket.
 
-use service::comms::{self, DaemonCommand, DaemonResponse, RequestError};
+use std::thread;
+use std::time::Duration;
+
+use service::comms::{self, DaemonCommand, DaemonEvent, DaemonResponse, RequestError};
 
 /// Fixed AC indexes used by the daemon protocol.
 pub const AC_BATTERY: usize = 0;
@@ -40,6 +43,37 @@ pub fn connection() -> Connection {
 /// True if a daemon answers that speaks the same protocol version.
 pub fn is_running() -> bool {
     device_name().is_some()
+}
+
+/// What `watch` reports.
+#[derive(Debug, Clone, Copy)]
+pub enum Event {
+    Connected,
+    Disconnected,
+    Changed(DaemonEvent),
+}
+
+/// Follows the daemon on a background thread: when it starts or stops and what changes.
+pub fn watch(on_event: impl Fn(Event) + Send + 'static) {
+    // Connecting fails right away while the daemon is stopped, so retrying is cheap. A daemon
+    // of another version logs each attempt, so it is asked less often.
+    const RETRY: Duration = Duration::from_secs(2);
+    const RETRY_INCOMPATIBLE: Duration = Duration::from_secs(30);
+    thread::spawn(move || loop {
+        let wait = match comms::subscribe() {
+            Ok(mut stream) => {
+                on_event(Event::Connected);
+                while let Ok(event) = comms::read_message::<DaemonEvent>(&mut stream) {
+                    on_event(Event::Changed(event));
+                }
+                on_event(Event::Disconnected);
+                RETRY
+            }
+            Err(RequestError::Incompatible | RequestError::NoAnswer) => RETRY_INCOMPATIBLE,
+            Err(_) => RETRY,
+        };
+        thread::sleep(wait);
+    });
 }
 
 pub fn device_name() -> Option<String> {

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use ferroui_base::threading::{DispatcherPriority, DispatcherTimer};
+use ferroui_base::threading::{Dispatcher, DispatcherPriority, DispatcherTimer};
 
 use ferroui_base::Ref;
 use ferroui_controls::{
@@ -29,6 +29,7 @@ const MODES: [(&str, u8); 5] = [
 
 thread_local! {
     static REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+    static SHOW: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
 /// Re-syncs the tray menu with the app state; called after every change made in the window.
@@ -79,17 +80,18 @@ pub fn install(window: &Ref<Window>) {
         }
     };
     let on_request = show.clone();
-    DispatcherTimer::run(
-        move || {
-            if crate::instance::take_show_request() {
-                on_request();
-            }
-            true
-        },
-        Duration::from_millis(300),
-        DispatcherPriority::NORMAL,
-    )
-    .detach();
+    SHOW.with(|s| *s.borrow_mut() = Some(Rc::new(on_request)));
+    let dispatcher = Dispatcher::ui_thread();
+    crate::instance::on_show_request(move || {
+        dispatcher.post(
+            || {
+                if let Some(show) = SHOW.with(|s| s.borrow().clone()) {
+                    show();
+                }
+            },
+            DispatcherPriority::NORMAL,
+        )
+    });
     let on_click = show.clone();
     tray.clicked(move |_| on_click()).detach();
 

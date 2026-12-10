@@ -8,7 +8,7 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -67,21 +67,18 @@ pub fn worst(checks: &[Check]) -> Level {
 
 struct Worker {
     requests: Sender<()>,
-    results: Receiver<Vec<Check>>,
 }
 
 thread_local! {
     static WORKER: RefCell<Option<Worker>> = const { RefCell::new(None) };
 }
 
-/// Starts the worker thread that runs the checks; it runs them right away.
-pub fn start() {
+/// Starts the worker thread that runs the checks and passes each result to `on_results`; it runs
+/// them right away.
+pub fn start(on_results: impl Fn(Vec<Check>) + Send + 'static) {
     let (request_tx, request_rx) = mpsc::channel::<()>();
-    let (result_tx, result_rx) = mpsc::channel();
     thread::spawn(move || loop {
-        if result_tx.send(collect()).is_err() {
-            return;
-        }
+        on_results(collect());
         match request_rx.recv_timeout(RECHECK_EVERY) {
             Ok(()) | Err(RecvTimeoutError::Timeout) => {
                 // Answer a burst of requests with a single run.
@@ -93,7 +90,6 @@ pub fn start() {
     WORKER.with(|w| {
         *w.borrow_mut() = Some(Worker {
             requests: request_tx,
-            results: result_rx,
         })
     });
 }
@@ -105,11 +101,6 @@ pub fn refresh() {
             let _ = worker.requests.send(());
         }
     });
-}
-
-/// The newest results, if the worker finished a run since the last call.
-pub fn take_results() -> Option<Vec<Check>> {
-    WORKER.with(|w| w.borrow().as_ref()?.results.try_iter().last())
 }
 
 /// Runs every check.

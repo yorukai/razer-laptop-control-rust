@@ -12,10 +12,11 @@ use std::time::{Duration, Instant};
 use ferroui_base::layout::{HorizontalAlignment, Orientation, VerticalAlignment};
 use ferroui_base::media::FontWeight;
 use ferroui_base::styling::ThemeVariant;
-use ferroui_base::threading::{DispatcherPriority, DispatcherTimer};
+use ferroui_base::threading::{Dispatcher, DispatcherPriority, DispatcherTimer};
 use ferroui_base::CornerRadius;
 use ferroui_controls::primitives::SelectingItemsControl;
 use ferroui_view::prelude::*;
+use service::comms::DaemonEvent;
 use service::SupportedDevice;
 
 use crate::daemon::{self, CoolingPadState};
@@ -182,9 +183,6 @@ impl Ctx {
         });
         let _ = ok;
         self.daemon_ok.set(daemon::is_running());
-        if self.page.get_untracked() == Page::Battery {
-            self.battery_actual.set(daemon::get_bho());
-        }
         crate::tray::refresh();
     }
 
@@ -205,47 +203,72 @@ impl Ctx {
         crate::tray::refresh();
     }
 
-    /// Runs every two seconds: polls the daemon and the temperature shown on the cooling pad page.
-    /// The smart fan curve itself runs in the daemon.
-    fn poll(&self) {
-        let was_running = self.daemon_ok.get_untracked();
-        let running = daemon::is_running();
-        self.daemon_ok.set_if_changed(running);
-        if running != was_running {
-            status::refresh();
+    /// Applies what the daemon reported. The smart fan curve itself runs in the daemon.
+    fn on_daemon_event(&self, event: daemon::Event) {
+        match event {
+            daemon::Event::Connected => {
+                let was_running = self.daemon_ok.get_untracked();
+                self.daemon_ok.set_if_changed(true);
+                // Things may have changed while it was away.
+                self.refresh_pad();
+                self.battery_actual.set_if_changed(daemon::get_bho());
+                if !was_running {
+                    status::refresh();
+                    // The daemon may have started after the app, so detect the laptop again.
+                    self.device.set_if_changed(DeviceInfo::detect());
+                    // The daemon restarted and lost its state, so write the active profile back.
+                    let profile = self.store.get_untracked().active_profile().clone();
+                    profile.apply_all(
+                        self.device.get_untracked().has_battery_optimizer,
+                        self.pad.get_untracked().present,
+                    );
+                }
+            }
+            daemon::Event::Disconnected => {
+                self.daemon_ok.set_if_changed(false);
+                self.battery_actual.set_if_changed(None);
+                status::refresh();
+            }
+            daemon::Event::Changed(DaemonEvent::CoolingPadChanged) => self.refresh_pad(),
+            daemon::Event::Changed(DaemonEvent::BatteryHealthChanged) => {
+                self.battery_actual.set_if_changed(daemon::get_bho());
+            }
         }
-        if let Some(checks) = status::take_results() {
-            self.status.set_if_changed(checks);
-        }
+    }
+
+    fn refresh_pad(&self) {
         if let Some(pad) = daemon::get_cooling_pad() {
             self.pad.set_if_changed(pad);
         }
-        if running && !was_running {
-            // The daemon may have started after the app, so detect the laptop again.
-            self.device.set_if_changed(DeviceInfo::detect());
-            // The daemon restarted and lost its state, so write the active profile back.
-            let profile = self.store.get_untracked().active_profile().clone();
-            profile.apply_all(
-                self.device.get_untracked().has_battery_optimizer,
-                self.pad.get_untracked().present,
-            );
+    }
+
+    /// Shows the live temperature on the cooling pad page, while that page is open.
+    pub fn watch_temperature(&self) {
+        thread_local! {
+            static RUNNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         }
-        let page = self.page.get_untracked();
-        if page == Page::Battery {
-            self.battery_actual.set_if_changed(daemon::get_bho());
-        }
-        if page != Page::CoolingPad {
+        if RUNNING.replace(true) {
             return;
         }
-        let sensor = self
-            .store
-            .get_untracked()
-            .active_profile()
-            .cooling_pad
-            .curve_sensor;
-        if let Some(temp) = sensors::read(sensor) {
-            self.temp.set_if_changed(Some(temp));
-        }
+        let ctx = self.clone();
+        let read = move || {
+            if ctx.page.get_untracked() != Page::CoolingPad {
+                RUNNING.set(false);
+                return false;
+            }
+            let sensor = ctx
+                .store
+                .get_untracked()
+                .active_profile()
+                .cooling_pad
+                .curve_sensor;
+            if let Some(temp) = sensors::read(sensor) {
+                ctx.temp.set_if_changed(Some(temp));
+            }
+            true
+        };
+        read();
+        DispatcherTimer::run(read, Duration::from_secs(2), DispatcherPriority::NORMAL).detach();
     }
 }
 
@@ -303,9 +326,32 @@ fn Shell(state: AppState) -> Element {
     let phase = use_signal(|| Phase::Splash);
     provide_context(tick);
 
-    let poll_ctx = ctx.clone();
     use_hook(move || {
-        status::start();
+        // Workers report through the UI thread's dispatcher, so nothing needs polling.
+        let dispatcher = Dispatcher::ui_thread();
+        status::start({
+            let dispatcher = dispatcher.clone();
+            move |checks| {
+                dispatcher.post(
+                    move || {
+                        if let Some(ctx) = current_ctx() {
+                            ctx.status.set_if_changed(checks);
+                        }
+                    },
+                    DispatcherPriority::NORMAL,
+                )
+            }
+        });
+        daemon::watch(move |event| {
+            dispatcher.post(
+                move || {
+                    if let Some(ctx) = current_ctx() {
+                        ctx.on_daemon_event(event);
+                    }
+                },
+                DispatcherPriority::NORMAL,
+            )
+        });
         let started = Instant::now();
         DispatcherTimer::run(
             move || {
@@ -318,15 +364,6 @@ fn Shell(state: AppState) -> Element {
                 true
             },
             Duration::from_millis(16),
-            DispatcherPriority::NORMAL,
-        )
-        .detach();
-        DispatcherTimer::run(
-            move || {
-                poll_ctx.poll();
-                true
-            },
-            Duration::from_secs(2),
             DispatcherPriority::NORMAL,
         )
         .detach();
