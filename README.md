@@ -198,6 +198,23 @@ test changes.
 
 ## Troubleshooting
 
+### NVIDIA GPU power limit does not change with the power mode
+
+The NVIDIA GPU power limit (TDP) of each power mode, especially the higher
+limits of Turbo and HyperBoost, is only applied when NVIDIA Dynamic Boost is
+running. Without it, the GPU stays at its default limit in every mode. Enable it
+once:
+
+```bash
+sudo systemctl enable --now nvidia-powerd
+```
+
+Then put load on the GPU and check the limit with `nvidia-smi -q -d POWER`.
+Look at `Current Power Limit` under `GPU Ceiling Power Limit`. The limit can
+change while running, as power is shifted between the CPU and the GPU.
+
+### Reporting a problem
+
 Please include the following when reporting a problem:
 
 - `journalctl --user-unit razercontrol > razercontrol.journal.log`
