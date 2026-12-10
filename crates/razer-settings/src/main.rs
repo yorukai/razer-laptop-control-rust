@@ -25,6 +25,7 @@ fn main() {
     if !instance::claim(std::env::args().any(|a| a == "--minimized")) {
         return;
     }
+    state.sync_battery_limit();
 
     ui::theme::set_accent(state.settings().accent);
     settings::ensure_autostart_minimized();

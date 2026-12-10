@@ -293,6 +293,7 @@ impl DeviceManager {
         self.set_ac_state_get();
         self.restore_light();
         self.restore_standard_effect();
+        self.restore_bho();
         // Drop the handle so refresh_cooling_pad reopens the pad and restores its settings.
         self.cooling_pad = None;
         self.refresh_cooling_pad();
@@ -578,8 +579,43 @@ impl DeviceManager {
     }
 
     pub fn set_bho_handler(&mut self, is_on: bool, threshold: u8) -> bool {
-        self.get_device()
-            .is_some_and(|laptop| laptop.set_bho(is_on, threshold))
+        let ok = self
+            .get_device()
+            .is_some_and(|laptop| laptop.set_bho(is_on, threshold));
+        if ok {
+            if let Some(config) = self.get_config() {
+                config.battery_health = Some(config::BatteryHealthConfig {
+                    enabled: is_on,
+                    threshold,
+                });
+                if let Err(e) = config.write_to_file() {
+                    eprintln!("Error write config {:?}", e);
+                }
+            }
+        }
+        ok
+    }
+
+    /// Writes the saved charge limit back if the firmware reports another one: the EC can come
+    /// back from a power cycle with an older limit, which then stops charging below the one shown.
+    pub fn restore_bho(&mut self) {
+        let Some(wanted) = self.get_config().and_then(|config| config.battery_health) else {
+            return;
+        };
+        let Some(laptop) = self.get_device() else {
+            return;
+        };
+        let Some(actual) = laptop.get_bho().map(byte_to_bho) else {
+            return;
+        };
+        if bho_matches(actual, wanted.enabled, wanted.threshold) {
+            return;
+        }
+        warn!(
+            "Battery health optimizer is {actual:?} in the firmware, restoring enabled={}, threshold={}",
+            wanted.enabled, wanted.threshold
+        );
+        laptop.set_bho(wanted.enabled, wanted.threshold);
     }
 
     pub fn get_bho_handler(&mut self) -> Option<(bool, u8)> {
@@ -1419,17 +1455,28 @@ impl RazerLaptop {
     }
 
     pub fn set_bho(&mut self, is_on: bool, threshold: u8) -> bool {
-        if !self.have_feature("bho".to_string()) {
+        if !self.have_feature("bho".to_string())
+            || !(50..=80).contains(&threshold)
+            || !threshold.is_multiple_of(5)
+        {
             return false;
         }
 
         let mut report = RazerPacket::new(0x07, 0x12, 0x01);
         report.args[0] = bho_to_byte(is_on, threshold);
 
-        self.device.send_report(report).is_some_and(|r| {
-            println!("Response Packet:\n{:#?}", r);
-            true
-        })
+        if self.device.send_report(report).is_none() {
+            return false;
+        }
+        let actual = self.get_bho().map(byte_to_bho);
+        if actual.is_some_and(|actual| bho_matches(actual, is_on, threshold)) {
+            return true;
+        }
+        warn!(
+            "Battery health optimizer was not confirmed: requested enabled={is_on}, \
+             threshold={threshold}; firmware reported {actual:?}"
+        );
+        false
     }
 }
 
@@ -1444,4 +1491,9 @@ fn bho_to_byte(is_on: bool, threshold: u8) -> u8 {
         return threshold | 0b1000_0000;
     }
     threshold
+}
+
+/// The threshold only matters while the optimizer is on.
+fn bho_matches((on, limit): (bool, u8), is_on: bool, threshold: u8) -> bool {
+    on == is_on && (!on || limit == threshold)
 }

@@ -75,6 +75,7 @@ fn main() {
         });
         info!("AC0 online: {:?}", online);
         d.set_ac_state(online);
+        d.restore_bho();
         d.refresh_cooling_pad();
         d.restore_standard_effect();
         if let Ok(json) = config::Configuration::read_effects_file() {

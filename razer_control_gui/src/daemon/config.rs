@@ -62,6 +62,13 @@ impl Default for CoolingPadConfig {
     }
 }
 
+/// The battery charge limit last set by a client.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
+pub struct BatteryHealthConfig {
+    pub enabled: bool,
+    pub threshold: u8,
+}
+
 fn default_light_control() -> bool {
     true
 }
@@ -80,6 +87,9 @@ pub struct Configuration {
     pub standard_effect_params: Vec<u8>,
     #[serde(default)]
     pub cooling_pad: CoolingPadConfig,
+    /// None until a client sets it, so the limit stored in the firmware is left alone.
+    #[serde(default)]
+    pub battery_health: Option<BatteryHealthConfig>,
 }
 
 impl Configuration {
@@ -92,6 +102,7 @@ impl Configuration {
             standard_effect: 0, // off
             standard_effect_params: vec![],
             cooling_pad: CoolingPadConfig::new(),
+            battery_health: None,
         }
     }
 

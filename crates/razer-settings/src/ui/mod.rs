@@ -89,6 +89,22 @@ impl AppState {
         }
     }
 
+    /// Writes the active profile's charge limit if the firmware has another one, which it can
+    /// after a power cycle; otherwise charging stops below the limit the app shows.
+    pub fn sync_battery_limit(&self) {
+        if !self.device.has_battery_optimizer {
+            return;
+        }
+        let profile = self.store.active_profile();
+        let wanted = &profile.battery;
+        let matches = daemon::get_bho().is_some_and(|(on, limit)| {
+            on == wanted.health_optimizer && (!on || limit == wanted.threshold)
+        });
+        if !matches {
+            profile.apply_battery();
+        }
+    }
+
     pub fn apply_by_name(&self, name: &str) -> bool {
         match self.store.get(name) {
             Some(profile) => profile.apply_all(self.device.has_battery_optimizer, self.pad.present),
@@ -151,6 +167,7 @@ pub struct Ctx {
     pub draft: Signal<String>,
     pub device: Signal<DeviceInfo>,
     pub status: Signal<Vec<status::Check>>,
+    pub battery_actual: Signal<Option<(bool, u8)>>,
 }
 
 impl Ctx {
@@ -165,6 +182,9 @@ impl Ctx {
         });
         let _ = ok;
         self.daemon_ok.set(daemon::is_running());
+        if self.page.get_untracked() == Page::Battery {
+            self.battery_actual.set(daemon::get_bho());
+        }
         crate::tray::refresh();
     }
 
@@ -210,7 +230,11 @@ impl Ctx {
                 self.pad.get_untracked().present,
             );
         }
-        if self.page.get_untracked() != Page::CoolingPad {
+        let page = self.page.get_untracked();
+        if page == Page::Battery {
+            self.battery_actual.set_if_changed(daemon::get_bho());
+        }
+        if page != Page::CoolingPad {
             return;
         }
         let sensor = self
@@ -271,6 +295,7 @@ fn Shell(state: AppState) -> Element {
         draft: use_signal(String::new),
         device: use_signal(|| state.device.clone()),
         status: use_signal(Vec::new),
+        battery_actual: use_signal(|| None),
     };
     provide_context(ctx.clone());
     CURRENT.with(|c| *c.borrow_mut() = Some(ctx.clone()));

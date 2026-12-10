@@ -257,10 +257,22 @@ fn Lighting() -> Element {
 #[component(rerender)]
 fn Battery() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
+    let readback_ctx = ctx.clone();
+    use_hook(move || readback_ctx.battery_actual.set(daemon::get_bho()));
     let battery = ctx.store.get().active_profile().battery.clone();
     let switch_ctx = ctx.clone();
     let slider_ctx = ctx.clone();
     let combo_ctx = ctx.clone();
+    let retry_ctx = ctx.clone();
+    let actual = ctx.battery_actual.get();
+    let applied = actual.is_some_and(|(on, limit)| {
+        on == battery.health_optimizer && (!on || limit == battery.threshold)
+    });
+    let firmware = match actual {
+        Some((true, limit)) => format!("Firmware charge limit: {limit}%."),
+        Some((false, _)) => "Firmware charge limit: off.".into(),
+        None => "The firmware charge limit could not be verified.".into(),
+    };
     let threshold = battery.threshold.clamp(50, 80);
     let selected = THRESHOLDS.iter().position(|t| *t == threshold).unwrap_or(3) as i32;
     let items: Vec<String> = THRESHOLDS.iter().map(|t| t.to_string()).collect();
@@ -293,6 +305,14 @@ fn Battery() -> Element {
                 Grid { Grid.column: 2, column_definitions: "*,Auto",
                     TextBlock { text: "80", foreground: TEXT, font_size: 14.0 }
                     TextBlock { Grid.column: 1, text: "100", foreground: TEXT, font_size: 14.0 }
+                }
+            }
+            StackPanel { margin: (0.0, 20.0, 0.0, 0.0), spacing: 8.0,
+                {dim_text(firmware, 13.0)}
+                if !applied {
+                    TextBlock { text: "The selected profile's charge limit is not confirmed. Retry to apply it.",
+                        foreground: WARNING, font_size: 13.0, text_wrapping: ferroui_base::media::TextWrapping::Wrap }
+                    {flat_button("Retry", false, true, move || retry_ctx.edit(|_| {}, |p| p.apply_battery()))}
                 }
             }
         }
