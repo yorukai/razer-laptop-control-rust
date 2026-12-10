@@ -198,6 +198,11 @@ test changes.
 
 ## Troubleshooting
 
+Open **Settings → Status** in the app first. It checks the daemon, the udev
+rule, UPower, NVIDIA Dynamic Boost and sleep services, conflicting Razer software
+such as OpenRazer and other power managers, and shows the command that fixes each
+problem. The Settings tab gets a badge while something needs attention.
+
 ### NVIDIA GPU power limit does not change with the power mode
 
 The NVIDIA GPU power limit (TDP) of each power mode, especially the higher
@@ -231,7 +236,7 @@ Please include the following when reporting a problem:
 | `razer_control_gui` | Daemon (`daemon`) and CLI (`razer-cli`) |
 | `crates/razer-laptop` | Low-level HID access to the devices |
 
-Debug helper: `RAZER_SETTINGS_PAGE=fan|lighting|battery|pad|settings|general`
+Debug helper: `RAZER_SETTINGS_PAGE=fan|lighting|battery|pad|settings|general|status`
 opens the GUI on a given page.
 
 ## License

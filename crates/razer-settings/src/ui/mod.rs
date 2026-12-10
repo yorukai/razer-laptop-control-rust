@@ -22,6 +22,7 @@ use crate::daemon::{self, CoolingPadState};
 use crate::profiles::{Profile, ProfileStore};
 use crate::sensors;
 use crate::settings::AppSettings;
+use crate::status;
 use theme::*;
 use widgets::*;
 
@@ -120,6 +121,7 @@ pub enum Page {
     CoolingPad,
     SettingsApp,
     SettingsGeneral,
+    SettingsStatus,
 }
 
 impl Page {
@@ -128,7 +130,10 @@ impl Page {
     }
 
     fn is_settings(self) -> bool {
-        matches!(self, Page::SettingsApp | Page::SettingsGeneral)
+        matches!(
+            self,
+            Page::SettingsApp | Page::SettingsGeneral | Page::SettingsStatus
+        )
     }
 }
 
@@ -145,6 +150,7 @@ pub struct Ctx {
     pub editing: Signal<bool>,
     pub draft: Signal<String>,
     pub device: Signal<DeviceInfo>,
+    pub status: Signal<Vec<status::Check>>,
 }
 
 impl Ctx {
@@ -185,6 +191,12 @@ impl Ctx {
         let was_running = self.daemon_ok.get_untracked();
         let running = daemon::is_running();
         self.daemon_ok.set_if_changed(running);
+        if running != was_running {
+            status::refresh();
+        }
+        if let Some(checks) = status::take_results() {
+            self.status.set_if_changed(checks);
+        }
         if let Some(pad) = daemon::get_cooling_pad() {
             self.pad.set_if_changed(pad);
         }
@@ -236,6 +248,7 @@ fn start_page() -> Page {
         Ok("pad") => Page::CoolingPad,
         Ok("settings") => Page::SettingsApp,
         Ok("general") => Page::SettingsGeneral,
+        Ok("status") => Page::SettingsStatus,
         _ => Page::Performance,
     }
 }
@@ -257,6 +270,7 @@ fn Shell(state: AppState) -> Element {
         editing: use_signal(|| false),
         draft: use_signal(String::new),
         device: use_signal(|| state.device.clone()),
+        status: use_signal(Vec::new),
     };
     provide_context(ctx.clone());
     CURRENT.with(|c| *c.borrow_mut() = Some(ctx.clone()));
@@ -266,6 +280,7 @@ fn Shell(state: AppState) -> Element {
 
     let poll_ctx = ctx.clone();
     use_hook(move || {
+        status::start();
         let started = Instant::now();
         DispatcherTimer::run(
             move || {
@@ -377,8 +392,13 @@ fn TopBar() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
     let page = ctx.page.get();
     let pad_present = ctx.pad.get().present;
+    let settings_badge = badge_color(&ctx.status.get());
     let device_label = ctx.device.get().name.to_uppercase().replace("RAZER ", "");
-    let top_tab = |label: String, glyph: String, selected: bool, target: Page| {
+    let top_tab = |label: String,
+                   glyph: String,
+                   selected: bool,
+                   target: Page,
+                   badge: Option<&'static str>| {
         let page_signal = ctx.page;
         let color = if selected { TEXT } else { TEXT_DIM };
         rsx! {
@@ -389,6 +409,7 @@ fn TopBar() -> Element {
                         StackPanel { orientation: Orientation::Horizontal, spacing: 10.0, vertical_alignment: VerticalAlignment::Center,
                             {icons::icon(&glyph, color, 20.0)}
                             TextBlock { text: label, font_size: 14.0, foreground: color, vertical_alignment: VerticalAlignment::Center }
+                            if let Some(badge) = badge { {badge_dot(badge)} }
                         }
                     }
                 }
@@ -402,9 +423,9 @@ fn TopBar() -> Element {
                     TextBlock { text: "Blade", font_size: 20.0, font_weight: FontWeight::Bold, foreground: TEXT }
                     TextBlock { text: "Control", font_size: 20.0, font_weight: FontWeight::Bold, foreground: accent() }
                 }
-                {top_tab(device_label, icons::laptop(), page.is_system(), Page::Performance)}
-                if pad_present { {top_tab("LAPTOP COOLING PAD".to_string(), icons::plug(), page == Page::CoolingPad, Page::CoolingPad)} }
-                {top_tab("SETTINGS".to_string(), icons::gear(), page.is_settings(), Page::SettingsApp)}
+                {top_tab(device_label, icons::laptop(), page.is_system(), Page::Performance, None)}
+                if pad_present { {top_tab("LAPTOP COOLING PAD".to_string(), icons::plug(), page == Page::CoolingPad, Page::CoolingPad, None)} }
+                {top_tab("SETTINGS".to_string(), icons::gear(), page.is_settings(), Page::SettingsApp, settings_badge)}
             }
         }
     }
@@ -422,12 +443,34 @@ fn TitleBar() -> Element {
     }
 }
 
-fn nav_pill(ctx: &Ctx, label: &str, selected: bool, target: Page) -> Element {
+/// The color of the problem badge, or None while every check passes.
+fn badge_color(checks: &[status::Check]) -> Option<&'static str> {
+    match status::worst(checks) {
+        status::Level::Error => Some(ERROR),
+        status::Level::Warning => Some(WARNING),
+        status::Level::Ok | status::Level::Info => None,
+    }
+}
+
+fn badge_dot(color: &'static str) -> Element {
+    rsx! { Border { width: 9.0, height: 9.0, corner_radius: 4.5, background: color, vertical_alignment: VerticalAlignment::Center } }
+}
+
+fn nav_pill(
+    ctx: &Ctx,
+    label: &str,
+    selected: bool,
+    target: Page,
+    badge: Option<&'static str>,
+) -> Element {
     let page = ctx.page;
     rsx! {
         Border { key: label, background: if selected { accent() } else { TRANSPARENT }, corner_radius: 16.0, padding: (18.0, 6.0), margin: (4.0, 0.0),
             cursor: hand(), on_tapped: move |_| page.set(target),
-            TextBlock { text: label, font_size: 14.0, foreground: if selected { "#000000" } else { TEXT } }
+            StackPanel { orientation: Orientation::Horizontal, spacing: 8.0,
+                TextBlock { text: label, font_size: 14.0, foreground: if selected { "#000000" } else { TEXT } }
+                if let Some(badge) = badge { {badge_dot(badge)} }
+            }
         }
     }
 }
@@ -457,12 +500,14 @@ fn ProfileBar() -> Element {
             "PERFORMANCE",
             page == Page::Performance,
             Page::Performance,
+            None,
         ));
         nav.push(nav_pill(
             &ctx,
             "LIGHTING",
             page == Page::Lighting,
             Page::Lighting,
+            None,
         ));
         if ctx.device.get().has_battery_optimizer {
             nav.push(nav_pill(
@@ -470,6 +515,7 @@ fn ProfileBar() -> Element {
                 "BATTERY",
                 page == Page::Battery,
                 Page::Battery,
+                None,
             ));
         }
     } else if page.is_settings() {
@@ -478,12 +524,21 @@ fn ProfileBar() -> Element {
             "APP",
             page == Page::SettingsApp,
             Page::SettingsApp,
+            None,
         ));
         nav.push(nav_pill(
             &ctx,
             "GENERAL",
             page == Page::SettingsGeneral,
             Page::SettingsGeneral,
+            None,
+        ));
+        nav.push(nav_pill(
+            &ctx,
+            "STATUS",
+            page == Page::SettingsStatus,
+            Page::SettingsStatus,
+            badge_color(&ctx.status.get()),
         ));
     }
 

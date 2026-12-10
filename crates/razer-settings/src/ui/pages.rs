@@ -1,6 +1,18 @@
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use ferroui_base::input::platform::{ClipboardExtensions, IClipboard};
 use ferroui_base::layout::{HorizontalAlignment, Orientation, VerticalAlignment};
-use ferroui_base::media::TextDecorations;
-use ferroui_controls::primitives::SelectingItemsControl;
+use ferroui_base::media::{FontFamily, TextDecorations};
+use ferroui_base::threading::{Dispatcher, DispatcherPriority, DispatcherTimer};
+use ferroui_base::{FerroLocator, LocatorExtensions, Point, Rect};
+use ferroui_controls::primitives::popup_positioning::{
+    CustomPopupPlacement, PopupAnchor, PopupGravity,
+};
+use ferroui_controls::primitives::{
+    CustomPopupPlacementCallbackValue, PopupOverlayLayer, SelectingItemsControl,
+};
+use ferroui_controls::{Button, PlacementMode, ToolTip, TopLevel};
 use ferroui_view::prelude::*;
 
 use super::colorpicker::{ColorField, ColorTarget};
@@ -14,6 +26,7 @@ use crate::profiles::{
     EffectKind, FAN_MAX_RPM, FAN_MIN_RPM, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST,
 };
 use crate::settings;
+use crate::status::{self, Check, Level};
 
 const WIDTH: f64 = 600.0;
 const BOOSTS: [&str; 4] = ["Low", "Medium", "High", "Boost"];
@@ -39,6 +52,7 @@ pub fn PageHost() -> Element {
         Page::CoolingPad => rsx! { CoolingPad {} },
         Page::SettingsApp => rsx! { SettingsApp {} },
         Page::SettingsGeneral => rsx! { SettingsGeneral {} },
+        Page::SettingsStatus => rsx! { SettingsStatus {} },
     }
 }
 
@@ -390,6 +404,158 @@ fn SettingsGeneral() -> Element {
                         TextBlock { text: REPO_URL, font_size: 14.0, foreground: accent(), text_decorations: TextDecorations::underline() }
                     }
                 }
+            }
+        }
+    }
+}
+
+fn status_row(check: &Check) -> Element {
+    let (glyph, color) = match check.level {
+        Level::Ok => ("✓", SUCCESS),
+        Level::Info => ("i", TEXT_DIM),
+        Level::Warning => ("!", WARNING),
+        Level::Error => ("✕", ERROR),
+    };
+    let fix = check.fix.clone();
+    rsx! {
+        Border { key: check.name, padding: (0.0, 12.0), border_brush: DIVIDER, border_thickness: (0.0, 0.0, 0.0, 1.0),
+            Grid { column_definitions: "Auto,*",
+            Border { width: 24.0, height: 24.0, corner_radius: 12.0, background: color, vertical_alignment: VerticalAlignment::Top, margin: (0.0, 0.0, 14.0, 0.0),
+                TextBlock { text: glyph, foreground: "#000000", font_size: 14.0, horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center }
+            }
+            StackPanel { Grid.column: 1, spacing: 4.0,
+                {body_text(check.name)}
+                {dim_text(check.detail.clone(), 13.0)}
+                if let Some(fix) = fix {
+                    FixCommand { command: fix }
+                }
+            }
+            }
+        }
+    }
+}
+
+#[component(rerender)]
+fn FixCommand(command: String) -> Element {
+    let copied_at = use_signal(|| None::<Instant>);
+    let placement = use_hook(|| CustomPopupPlacementCallbackValue(Rc::new(place_copy_tooltip)));
+    let copied = copied_at.get().is_some();
+    let tooltip = if copied {
+        "Copied!"
+    } else {
+        "Copy code to clipboard"
+    };
+    rsx! {
+        Border { background: FIELD, corner_radius: 3.0, padding: (10.0, 6.0, 6.0, 6.0), margin: (0.0, 4.0, 0.0, 0.0),
+            Grid { column_definitions: "*,Auto",
+                SelectableTextBlock { margin: (0.0, 4.0, 0.0, 0.0), text: command.clone(),
+                    ScrollViewer.bring_into_view_on_focus_change: false, font_family: FontFamily::new("monospace"),
+                    font_size: 13.0, foreground: TEXT, text_wrapping: ferroui_base::media::TextWrapping::Wrap }
+                Button { Grid.column: 1, width: 26.0, height: 26.0, padding: 6.0, margin: (6.0, 0.0, 0.0, 0.0),
+                    background: TRANSPARENT, corner_radius: 3.0, cursor: hand(), vertical_alignment: VerticalAlignment::Top,
+                    ToolTip.tip: Some(Rc::new(tooltip.to_string()) as ferroui_base::BoxedValue),
+                    ToolTip.show_delay: 0, ToolTip.placement: PlacementMode::Custom,
+                    ToolTip.custom_popup_placement_callback: Some(placement),
+                    ToolTip.horizontal_offset: -6.0, ToolTip.vertical_offset: 0.0,
+                    ToolTip.should_use_overlay_layer: true,
+                    AutomationProperties.name: Some(tooltip.to_string()),
+                    on_click: move |event| {
+                        if let Some(button) = event.source().and_then(|source| source.cast::<Button>()) {
+                            copy_command_to_clipboard(&button, &command, copied_at);
+                        }
+                    },
+                    if copied {
+                        {icons::icon("M2 8 L6 12 L14 3", SUCCESS, 13.0)}
+                    } else {
+                        Path { data: ferroui_base::media::Geometry::parse(&icons::copy()).ok(), fill: TEXT_DIM,
+                            stretch: ferroui_base::media::Stretch::Uniform, width: 13.0, height: 13.0 }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn place_copy_tooltip(placement: &mut CustomPopupPlacement) {
+    placement.set_anchor(PopupAnchor::LEFT);
+    placement.set_gravity(PopupGravity::LEFT);
+    let target = placement.target();
+    // The overlay is inset by the window decorations; anchor in its coordinates.
+    if let Some(origin) = PopupOverlayLayer::get_popup_overlay_layer(&target)
+        .and_then(|layer| target.translate_point(Point::default(), &layer))
+    {
+        placement.anchor_rectangle = Rect::from_position_size(origin, target.bounds().size());
+    }
+}
+
+fn copy_command_to_clipboard(
+    button: &ferroui_base::Ref<Button>,
+    command: &str,
+    copied_at: Signal<Option<Instant>>,
+) {
+    let Some(clipboard) = TopLevel::get_top_level(Some(button))
+        .and_then(|top| top.clipboard())
+        // FerroUI's Wayland backend registers the clipboard as a platform service.
+        .or_else(|| FerroLocator::current().get_service::<dyn IClipboard>())
+    else {
+        eprintln!("Cannot copy command: the system clipboard is unavailable");
+        return;
+    };
+    let button = button.downgrade();
+    let copy = clipboard.set_text_async(Some(command));
+    drop(Dispatcher::ui_thread().start_local(async move {
+        if let Err(error) = copy.await {
+            eprintln!("Could not copy command to clipboard: {error}");
+            return;
+        }
+        let Some(control) = button
+            .upgrade()
+            .filter(|b| b.is_attached_to_visual_tree() && copied_at.is_alive())
+        else {
+            return;
+        };
+        let now = Instant::now();
+        copied_at.set(Some(now));
+        ToolTip::set_is_open(&control, true);
+        DispatcherTimer::run_once(
+            move || {
+                if !copied_at.is_alive() || copied_at.get_untracked() != Some(now) {
+                    return;
+                }
+                copied_at.set(None);
+                if let Some(control) = button.upgrade().filter(|b| !b.is_pointer_over()) {
+                    ToolTip::set_is_open(&control, false);
+                }
+            },
+            Duration::from_secs(3),
+            DispatcherPriority::NORMAL,
+        )
+        .detach();
+    }));
+}
+
+/// Services and setup BladeControl relies on, with the commands that fix problems.
+#[component(rerender)]
+fn SettingsStatus() -> Element {
+    let ctx = use_context::<Ctx>().expect("context");
+    use_hook(status::refresh);
+    let checks = ctx.status.get();
+    let rows: Vec<Element> = checks.iter().map(status_row).collect();
+
+    rsx! {
+        StackPanel {
+            Card { width: WIDTH,
+                Grid { column_definitions: "*,Auto",
+                    {section_title("System Status")}
+                    Border { Grid.column: 1, {flat_button("Check again", false, true, status::refresh)} }
+                }
+                Border { margin: (0.0, 8.0, 0.0, 8.0),
+                    {dim_text("Services and setup that BladeControl relies on. Run the shown commands in a terminal to fix a problem.", 14.0)}
+                }
+                if checks.is_empty() {
+                    {dim_text("Checking…", 14.0)}
+                }
+                StackPanel { {rows} }
             }
         }
     }

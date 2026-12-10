@@ -18,6 +18,9 @@ pub const DIVIDER: &str = "#333333";
 pub const TEXT: &str = "#EDEDED";
 pub const TEXT_DIM: &str = "#8F8F8F";
 pub const WARNING: &str = "#E8A33C";
+pub const ERROR: &str = "#E5484D";
+/// Passed checks stay green whatever primary color the user picked.
+pub const SUCCESS: &str = "#44D62C";
 pub const TRANSPARENT: &str = "#00000000";
 
 pub const DEFAULT_ACCENT: [u8; 3] = [0x44, 0xD6, 0x2C];

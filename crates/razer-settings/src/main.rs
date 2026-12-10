@@ -5,6 +5,7 @@ mod instance;
 mod profiles;
 mod sensors;
 mod settings;
+mod status;
 mod tray;
 mod ui;
 
