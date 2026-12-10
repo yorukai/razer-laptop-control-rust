@@ -1,6 +1,6 @@
 //! Typed client for the razer daemon socket.
 
-use service::comms::{self, DaemonCommand, DaemonResponse};
+use service::comms::{self, DaemonCommand, DaemonResponse, RequestError};
 
 /// Fixed AC indexes used by the daemon protocol.
 pub const AC_BATTERY: usize = 0;
@@ -15,8 +15,26 @@ pub fn ac_index(plugged_in: bool) -> usize {
 }
 
 fn send(command: DaemonCommand) -> Option<DaemonResponse> {
-    let socket = comms::try_bind().ok()?;
-    comms::send_to_daemon(command, socket)
+    comms::request(command).ok()
+}
+
+/// Whether the daemon can be used.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Connection {
+    Running(String),
+    NotRunning,
+    /// A daemon from another BladeControl version runs, often because it was not restarted after
+    /// an upgrade.
+    Incompatible,
+}
+
+pub fn connection() -> Connection {
+    match comms::request(DaemonCommand::GetDeviceName) {
+        Ok(DaemonResponse::GetDeviceName { name }) => Connection::Running(name),
+        // Every daemon answers this request, so silence means it did not understand it.
+        Err(RequestError::Incompatible | RequestError::NoAnswer) => Connection::Incompatible,
+        _ => Connection::NotRunning,
+    }
 }
 
 /// True if a daemon answers that speaks the same protocol version.
@@ -25,8 +43,8 @@ pub fn is_running() -> bool {
 }
 
 pub fn device_name() -> Option<String> {
-    match send(DaemonCommand::GetDeviceName)? {
-        DaemonResponse::GetDeviceName { name } => Some(name),
+    match connection() {
+        Connection::Running(name) => Some(name),
         _ => None,
     }
 }

@@ -389,9 +389,14 @@ fn DaemonBar() -> Element {
     if ctx.daemon_ok.get() {
         return rsx! { Border {} };
     }
+    let text = if daemon::connection() == daemon::Connection::Incompatible {
+        "The daemon is from another BladeControl version. Changes are saved but not applied. Update both, then run: systemctl --user restart razercontrol"
+    } else {
+        "Daemon not running. Changes are saved but not applied. Start it with: systemctl --user start razercontrol"
+    };
     rsx! {
         Border { background: WARNING, padding: (16.0, 9.0),
-            TextBlock { text: "Daemon not running. Changes are saved but not applied. Start it with: systemctl --user start razercontrol",
+            TextBlock { text: text,
                 font_size: 13.0, foreground: "#0B0B0B", horizontal_alignment: HorizontalAlignment::Center }
         }
     }

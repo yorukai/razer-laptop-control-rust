@@ -12,7 +12,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::daemon;
+use crate::daemon::{self, Connection};
 
 const RECHECK_EVERY: Duration = Duration::from_secs(30);
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(3);
@@ -128,26 +128,35 @@ pub fn collect() -> Vec<Check> {
 fn daemon_check() -> Check {
     const NAME: &str = "BladeControl daemon";
     let enabled = systemctl(true, "is-enabled", "razercontrol").as_deref() == Some("enabled");
-    match daemon::device_name() {
-        None => Check::new(
+    match daemon::connection() {
+        Connection::NotRunning => Check::new(
             NAME,
             Level::Error,
             "The daemon is not running, so no settings are applied.",
         )
         .fix("systemctl --user enable --now razercontrol"),
-        Some(name) if name == "Unknown Device" => Check::new(
+        Connection::Incompatible => Check::new(
+            NAME,
+            Level::Error,
+            "The running daemon is from another BladeControl version, so no settings are \
+             applied. Update the daemon and the app together, then restart the daemon.",
+        )
+        .fix("systemctl --user restart razercontrol"),
+        Connection::Running(name) if name == "Unknown Device" => Check::new(
             NAME,
             Level::Error,
             "The daemon is running but found no supported laptop. Check that the udev rule is \
              installed and the laptop model is supported.",
         ),
-        Some(name) if !enabled => Check::new(
+        Connection::Running(name) if !enabled => Check::new(
             NAME,
             Level::Warning,
             format!("Running for the {name}, but it does not start when you log in."),
         )
         .fix("systemctl --user enable razercontrol"),
-        Some(name) => Check::new(NAME, Level::Ok, format!("Running for the {name}.")),
+        Connection::Running(name) => {
+            Check::new(NAME, Level::Ok, format!("Running for the {name}."))
+        }
     }
 }
 

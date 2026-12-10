@@ -363,6 +363,11 @@ fn handle_data(mut stream: UnixStream) {
         Ok(cmd) => cmd,
         // Connecting without sending anything is how clients check that the daemon runs.
         Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return,
+        Err(error) if comms::is_version_mismatch(&error) => {
+            warn!("Ignoring a request from another version: {error}");
+            let _ = comms::write_version_reply(&mut stream);
+            return;
+        }
         Err(error) => {
             warn!("Ignoring an invalid request: {error}");
             return;

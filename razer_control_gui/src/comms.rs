@@ -222,6 +222,40 @@ fn invalid(message: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
+/// The other side speaks another protocol version.
+#[derive(Debug)]
+struct VersionMismatch(u32);
+
+impl std::fmt::Display for VersionMismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "protocol version {} does not match {PROTOCOL_VERSION}, update the daemon and the app together",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for VersionMismatch {}
+
+/// True if `error` came from a message of another protocol version.
+pub fn is_version_mismatch(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<VersionMismatch>())
+}
+
+/// Answers a request of another protocol version with just this version, so the client can tell
+/// the user to update instead of reporting that the daemon is not running.
+pub fn write_version_reply(stream: &mut impl Write) -> io::Result<()> {
+    let mut header = Vec::with_capacity(HEADER_LEN);
+    header.extend_from_slice(&MAGIC);
+    header.extend_from_slice(&PROTOCOL_VERSION.to_le_bytes());
+    header.extend_from_slice(&0u32.to_le_bytes());
+    stream.write_all(&header)?;
+    stream.flush()
+}
+
 /// Writes one message: magic, protocol version, payload length and the bincode payload.
 pub fn write_message<T: Serialize>(stream: &mut impl Write, value: &T) -> io::Result<()> {
     let payload = razer_laptop::wire::serialize(value).map_err(|e| invalid(e.to_string()))?;
@@ -250,9 +284,10 @@ pub fn read_message<T: DeserializeOwned>(stream: &mut impl Read) -> io::Result<T
     }
     let version = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
     if version != PROTOCOL_VERSION {
-        return Err(invalid(format!(
-            "protocol version {version} does not match {PROTOCOL_VERSION}, update the daemon and the app together"
-        )));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            VersionMismatch(version),
+        ));
     }
     let len = u32::from_le_bytes([header[8], header[9], header[10], header[11]]) as usize;
     if len > MAX_MESSAGE_LEN {
@@ -261,6 +296,44 @@ pub fn read_message<T: DeserializeOwned>(stream: &mut impl Read) -> io::Result<T
     let mut payload = vec![0u8; len];
     stream.read_exact(&mut payload)?;
     razer_laptop::wire::deserialize(&payload).map_err(|e| invalid(e.to_string()))
+}
+
+/// Why a request to the daemon got no response.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequestError {
+    /// Nothing listens on the socket.
+    NotRunning,
+    /// The daemon speaks another protocol version.
+    Incompatible,
+    /// The daemon closed the connection without answering. Daemons before the version reply
+    /// do this for requests of another version, other daemons for requests they cannot serve.
+    NoAnswer,
+    Failed,
+}
+
+/// Sends one request to the daemon and waits for its response.
+pub fn request(command: DaemonCommand) -> Result<DaemonResponse, RequestError> {
+    let mut sock = try_bind().map_err(|_| RequestError::NotRunning)?;
+    // A stalled daemon must not freeze the app or the CLI.
+    let _ = sock.set_read_timeout(Some(CLIENT_TIMEOUT));
+    let _ = sock.set_write_timeout(Some(CLIENT_TIMEOUT));
+    if let Err(error) = write_message(&mut sock, &command) {
+        eprintln!("Sending to the daemon failed: {error}");
+        return Err(RequestError::Failed);
+    }
+    read_message::<DaemonResponse>(&mut sock).map_err(|error| {
+        if is_version_mismatch(&error) {
+            RequestError::Incompatible
+        } else if matches!(
+            error.kind(),
+            io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset
+        ) {
+            RequestError::NoAnswer
+        } else {
+            eprintln!("No valid response from the daemon: {error}");
+            RequestError::Failed
+        }
+    })
 }
 
 pub fn send_to_daemon(command: DaemonCommand, mut sock: UnixStream) -> Option<DaemonResponse> {
