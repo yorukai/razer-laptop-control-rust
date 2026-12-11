@@ -22,9 +22,7 @@ use super::theme::{self, *};
 use super::widgets::*;
 use super::{Ctx, Page};
 use crate::daemon;
-use crate::profiles::{
-    EffectKind, FAN_MAX_RPM, FAN_MIN_RPM, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST,
-};
+use crate::profiles::{EffectKind, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST};
 use crate::settings;
 use crate::status::{self, Check, Level};
 
@@ -107,6 +105,7 @@ fn Performance() -> Element {
     let mode = power.mode;
     let fan_available = power.fan_control_available();
     let manual = power.fan_enabled;
+    let fan_range = ctx.device.get().fan_range;
     let cpu_levels: &[&str] = if ctx.device.get().can_boost {
         &BOOSTS
     } else {
@@ -143,7 +142,7 @@ fn Performance() -> Element {
                     })}
                     Border { margin: (0.0, 10.0, 0.0, 0.0), opacity: if manual { 1.0 } else { 0.4 },
                         StackPanel {
-                            {fan_slider(slide, power.fan_rpm.clamp(FAN_MIN_RPM, FAN_MAX_RPM), FAN_MIN_RPM, FAN_MAX_RPM, manual, move |rpm| {
+                            {fan_slider(slide, fan_range, power.fan_rpm.clamp(fan_range.0, fan_range.1), fan_range.0, fan_range.1, manual, move |rpm| {
                                 let plugged = slide_ctx.plugged.get_untracked();
                                 if slide_ctx.store.get_untracked().active_profile().power(plugged).fan_rpm == rpm { return; }
                                 slide_ctx.edit(|p| p.power_mut(plugged).fan_rpm = rpm, |p| p.apply_power(plugged));

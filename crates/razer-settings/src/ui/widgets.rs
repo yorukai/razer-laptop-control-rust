@@ -9,7 +9,6 @@ use ferroui_controls::{Slider, ToggleSwitch};
 use ferroui_view::prelude::*;
 
 use super::theme::*;
-use crate::profiles::{FAN_MAX_RPM, FAN_MIN_RPM};
 
 /// Green section heading ("PERFORMANCE MODES").
 pub fn section_title(text: &str) -> Element {
@@ -367,18 +366,18 @@ const THUMB: f64 = 20.0;
 const FAN_STEP: f64 = 100.0;
 const SEGMENTS: usize = 54;
 
-/// The orange-to-blue track of a fan slider; the part outside `lo..=hi` is dimmed.
-fn fan_track(lo: i32, hi: i32) -> Element {
+/// The orange-to-blue track of a fan slider over `scale`; the part outside `lo..=hi` is dimmed.
+fn fan_track(scale: (i32, i32), lo: i32, hi: i32) -> Element {
     const LOW: [u8; 3] = [0xF2, 0x5C, 0x2A];
     const MID: [u8; 3] = [0xB0, 0x6A, 0xB8];
     const HIGH: [u8; 3] = [0x1E, 0x90, 0xFF];
     const DIM: [u8; 3] = [0x2C, 0x2C, 0x2C];
     let columns = vec!["*"; SEGMENTS].join(",");
-    let span = f64::from(FAN_MAX_RPM - FAN_MIN_RPM);
+    let span = f64::from(scale.1 - scale.0);
     let segments: Vec<Element> = (0..SEGMENTS)
         .map(|index| {
             let t = (index as f64 + 0.5) / SEGMENTS as f64;
-            let rpm = f64::from(FAN_MIN_RPM) + t * span;
+            let rpm = f64::from(scale.0) + t * span;
             let inside = rpm >= f64::from(lo) && rpm <= f64::from(hi);
             let color = if t < 0.5 {
                 blend(LOW, MID, t * 2.0)
@@ -400,10 +399,11 @@ fn fan_track(lo: i32, hi: i32) -> Element {
     }
 }
 
-/// A fan speed slider over the full rpm range whose thumb can move only inside `lo..=hi`.
+/// A fan speed slider over the rpm range `scale` whose thumb can move only inside `lo..=hi`.
 /// The value is committed when the thumb is released.
 pub fn fan_slider(
     drag: Signal<Option<Slide>>,
+    scale: (i32, i32),
     value: i32,
     lo: i32,
     hi: i32,
@@ -412,8 +412,8 @@ pub fn fan_slider(
 ) -> Element {
     let shown = drag.get().map_or(f64::from(value), |d| d.value);
     let usable = FAN_SLIDER_WIDTH - THUMB;
-    let span = f64::from(FAN_MAX_RPM - FAN_MIN_RPM);
-    let x = (shown - f64::from(FAN_MIN_RPM)) / span * usable;
+    let span = f64::from(scale.1 - scale.0);
+    let x = (shown - f64::from(scale.0)) / span * usable;
     let (lo_f, hi_f) = (f64::from(lo), f64::from(hi));
     let thumb_color = if enabled { accent() } else { TEXT_DIM };
     let commit = on_commit.clone();
@@ -439,7 +439,7 @@ pub fn fan_slider(
                 }
             },
             Border { Canvas.left: (x - 14.0).max(0.0), Canvas.top: 0.0, {value_badge(format!("{} RPM", shown.round() as i32))} }
-            Border { Canvas.left: 0.0, Canvas.top: 36.0, {fan_track(lo, hi)} }
+            Border { Canvas.left: 0.0, Canvas.top: 36.0, {fan_track(scale, lo, hi)} }
             Ellipse { Canvas.left: x, Canvas.top: 28.0, width: THUMB, height: THUMB, fill: thumb_color, is_hit_test_visible: enabled,
                 on_pointer_pressed: move |e| {
                     if !enabled { return; }

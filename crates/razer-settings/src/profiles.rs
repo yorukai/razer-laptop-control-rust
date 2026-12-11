@@ -16,6 +16,7 @@ pub const POWER_MODE_CUSTOM: u8 = 4;
 /// HyperBoost is the hardware "Performance" power mode.
 pub const POWER_MODE_HYPERBOOST: u8 = 7;
 
+/// The speed range of the cooling pad fan; the laptop fan range depends on the model.
 pub const FAN_MIN_RPM: i32 = 500;
 pub const FAN_MAX_RPM: i32 = 3200;
 /// Temperatures (°C) of the points of a fan curve.

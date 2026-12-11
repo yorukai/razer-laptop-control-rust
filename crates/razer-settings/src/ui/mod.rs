@@ -20,7 +20,7 @@ use service::comms::DaemonEvent;
 use service::SupportedDevice;
 
 use crate::daemon::{self, CoolingPadState};
-use crate::profiles::{Profile, ProfileStore};
+use crate::profiles::{Profile, ProfileStore, FAN_MAX_RPM, FAN_MIN_RPM};
 use crate::sensors;
 use crate::settings::AppSettings;
 use crate::status;
@@ -36,6 +36,8 @@ pub struct DeviceInfo {
     pub can_boost: bool,
     pub has_logo: bool,
     pub has_battery_optimizer: bool,
+    /// The lowest and highest manual fan speed the firmware accepts.
+    pub fan_range: (i32, i32),
 }
 
 impl DeviceInfo {
@@ -51,6 +53,10 @@ impl DeviceInfo {
             can_boost: entry.is_some_and(|d| d.can_boost()),
             has_logo: entry.is_some_and(|d| d.has_logo()),
             has_battery_optimizer: daemon::get_bho().is_some(),
+            fan_range: entry
+                .and_then(|d| Some((i32::from(*d.fan.first()?), i32::from(*d.fan.get(1)?))))
+                .filter(|(lo, hi)| lo < hi)
+                .unwrap_or((FAN_MIN_RPM, FAN_MAX_RPM)),
         }
     }
 }

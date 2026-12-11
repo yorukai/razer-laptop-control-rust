@@ -318,7 +318,7 @@ pub fn PadFanCard() -> Element {
                     Border { Grid.column: 1, {reset_button} }
                     Border { Grid.column: 2, horizontal_alignment: HorizontalAlignment::Right, {key_hint("FN", "F")} }
                 }
-                {fan_slider(slide, power.fan_rpm.clamp(lo, hi), lo, hi, active, move |rpm| {
+                {fan_slider(slide, (FAN_MIN_RPM, FAN_MAX_RPM), power.fan_rpm.clamp(lo, hi), lo, hi, active, move |rpm| {
                     if slide_ctx.store.get_untracked().active_profile().cooling_pad.fan_rpm == rpm { return; }
                     slide_ctx.edit(|p| { let pad = &mut p.cooling_pad; pad.fan_rpm = rpm; pad.fan_rpms[pad.fan_preset.index()] = rpm; }, apply_pad);
                 })}
