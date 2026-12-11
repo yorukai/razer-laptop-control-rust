@@ -504,7 +504,7 @@ fn SettingsGeneral() -> Element {
                 {section_title("About")}
                 StackPanel { spacing: 8.0, margin: (0.0, 16.0, 0.0, 0.0),
                     TextBlock { text: "BLADECONTROL", font_size: 20.0, foreground: TEXT }
-                    {dim_text(format!("Version {}", env!("CARGO_PKG_VERSION")), 14.0)}
+                    {dim_text(format!("Version {}", env!("BLADECONTROL_VERSION")), 14.0)}
                     {dim_text("Profiles are stored in ~/.local/share/razercontrol/profiles.json. Apply one without the window with: razer-settings --apply <name>", 14.0)}
                     Border { background: TRANSPARENT, cursor: hand(), horizontal_alignment: HorizontalAlignment::Left,
                         on_tapped: move |_| { let _ = std::process::Command::new("xdg-open").arg(REPO_URL).spawn(); },

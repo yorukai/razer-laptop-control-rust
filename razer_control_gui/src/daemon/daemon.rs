@@ -52,8 +52,16 @@ fn dev_manager() -> MutexGuard<'static, DeviceManager> {
 
 // Main function for daemon
 fn main() {
+    if std::env::args()
+        .nth(1)
+        .is_some_and(|arg| arg == "--version" || arg == "-V")
+    {
+        println!("daemon {}", env!("BLADECONTROL_VERSION"));
+        return;
+    }
     setup_panic_hook();
     init_logging();
+    info!("BladeControl daemon {}", env!("BLADECONTROL_VERSION"));
 
     {
         let mut d = dev_manager();

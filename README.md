@@ -113,6 +113,11 @@ cd razer-laptop-control-rust
 `./install.sh uninstall` removes everything again. The daemon runs as a
 `systemd` user service (an unmaintained OpenRC script is included).
 
+Builds from a git checkout, including `./install.sh` and `razer-blade-control-git`,
+carry the commit in their version (for example `1.2.0+git.6f56a27`), while release
+builds show the plain version. Check what is installed with `razer-settings --version`,
+`razer-cli --version` or `/usr/share/razercontrol/daemon --version`.
+
 > [!TIP]
 > FerroUI downloads prebuilt Skia binaries during the build. If that fails on
 > your network, download the matching `skia-binaries` archive manually and set

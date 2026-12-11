@@ -12,6 +12,10 @@ mod ui;
 use ferroui_view::prelude::*;
 
 fn main() {
+    if std::env::args().any(|a| a == "--version" || a == "-V") {
+        println!("razer-settings {}", env!("BLADECONTROL_VERSION"));
+        return;
+    }
     let state = ui::AppState::load();
 
     if let Some(name) = std::env::args().skip_while(|a| a != "--apply").nth(1) {

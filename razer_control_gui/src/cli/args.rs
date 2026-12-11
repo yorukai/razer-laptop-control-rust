@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
 #[command(
-    version = "0.5.0",
+    version = env!("BLADECONTROL_VERSION"),
     about = "razer laptop configuration for linux",
     name = "razer-cli"
 )]
