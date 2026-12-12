@@ -159,6 +159,13 @@ pub fn set_global_shortcuts(enabled: bool) -> Result<(), String> {
     }
 }
 
+pub fn set_shortcut_notifications(enabled: bool) -> bool {
+    matches!(
+        send(DaemonCommand::SetShortcutNotifications { enabled }),
+        Some(DaemonResponse::SetShortcutNotifications { result: true })
+    )
+}
+
 pub fn get_logo(ac: usize) -> Option<u8> {
     match send(DaemonCommand::GetLogoLedState { ac })? {
         DaemonResponse::GetLogoLedState { logo_state } => Some(logo_state),

@@ -230,6 +230,10 @@ impl Ctx {
                 self.battery_actual.set_if_changed(daemon::get_bho());
                 self.battery_status
                     .set_if_changed(daemon::get_battery_status());
+                // The daemon keeps its own copy, which may be from an older app version.
+                daemon::set_shortcut_notifications(
+                    self.settings.get_untracked().shortcut_notifications,
+                );
                 if !was_running {
                     status::refresh();
                     // The daemon may have started after the app, so detect the laptop again.

@@ -16,6 +16,7 @@ mod dbus_generated;
 mod device;
 mod events;
 mod kbd;
+mod notify;
 mod sensors;
 mod shortcuts;
 
@@ -100,6 +101,7 @@ fn main() {
             }
         }
     }
+    notify::set_enabled(dev_manager().shortcut_notifications());
     if dev_manager().global_shortcuts_enabled() {
         if let Err(error) = set_global_shortcuts(true) {
             error!("Could not restore global shortcuts at startup: {error}");
@@ -195,20 +197,52 @@ fn on_shortcut(shortcut: Shortcut) {
                 .iter()
                 .position(|mode| *mode == current)
                 .map_or(modes[0], |index| modes[(index + 1) % modes.len()]);
-            device.set_power_mode(ac, next, cpu, gpu)
+            let ok = device.set_power_mode(ac, next, cpu, gpu);
+            if ok {
+                let source = if ac == 1 { "plugged in" } else { "on battery" };
+                notify::shortcut(
+                    format!("Performance mode: {}", power_mode_name(next)),
+                    format!("Used while {source}."),
+                );
+            }
+            ok
         }
         Shortcut::FullCharge => {
             // Notifies the battery events itself; the power state is unchanged.
             let enabled = !device.full_charge_once();
-            if !device.set_full_charge_once(enabled) {
+            let limit = device.charge_limit();
+            if device.set_full_charge_once(enabled) {
+                let limit = limit.map_or("charge limit".into(), |limit| format!("{limit}% limit"));
+                if enabled {
+                    notify::shortcut(
+                        "Full charge once: on",
+                        format!(
+                            "The battery charges to 100% once, then the {limit} applies again."
+                        ),
+                    );
+                } else {
+                    notify::shortcut(
+                        "Full charge once: off",
+                        format!("The {limit} applies again."),
+                    );
+                }
+            } else {
                 warn!("FN+B needs the battery health optimizer to be on");
+                notify::shortcut(
+                    "Full charge once is unavailable",
+                    "Turn on the Battery Health Optimizer first.",
+                );
             }
             return;
         }
         Shortcut::PadFan => {
             // Notifies its own event, since the laptop power state is unchanged.
-            if !device.next_cooling_pad_preset() {
-                warn!("FN+F needs a connected cooling pad");
+            match device.next_cooling_pad_preset() {
+                Some(description) => notify::shortcut("Cooling pad fan", description),
+                None => {
+                    warn!("FN+F needs a connected cooling pad");
+                    notify::shortcut("Cooling pad fan", "No cooling pad is connected.");
+                }
             }
             return;
         }
@@ -219,6 +253,17 @@ fn on_shortcut(shortcut: Shortcut) {
         events::notify(service::comms::DaemonEvent::ShortcutsStateChanged);
     } else {
         warn!("FN shortcut did not apply: {shortcut:?}");
+    }
+}
+
+fn power_mode_name(mode: u8) -> &'static str {
+    match mode {
+        0 => "Balanced",
+        1 => "Turbo",
+        3 => "Silent",
+        4 => "Custom",
+        7 => "HyperBoost",
+        _ => "Unknown",
     }
 }
 
@@ -672,6 +717,11 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
         comms::DaemonCommand::SetBatteryHealthOptimizer { is_on, threshold } => {
             Some(comms::DaemonResponse::SetBatteryHealthOptimizer {
                 result: d.set_bho_handler(is_on, threshold),
+            })
+        }
+        comms::DaemonCommand::SetShortcutNotifications { enabled } => {
+            Some(comms::DaemonResponse::SetShortcutNotifications {
+                result: d.set_shortcut_notifications(enabled),
             })
         }
         comms::DaemonCommand::SetFullChargeOnce { enabled } => {

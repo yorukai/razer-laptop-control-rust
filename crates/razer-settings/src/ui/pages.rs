@@ -474,6 +474,7 @@ fn SettingsApp() -> Element {
     let apply_ctx = ctx.clone();
     let reset_accent_ctx = ctx.clone();
     let shortcuts_ctx = ctx.clone();
+    let notify_ctx = ctx.clone();
     let shortcut_error = ctx.shortcut_error.get();
 
     rsx! {
@@ -520,6 +521,13 @@ fn SettingsApp() -> Element {
                                 Err(error) => shortcuts_ctx.shortcut_error.set(Some(error)),
                             }
                         })}
+                        Border { is_enabled: app.global_shortcuts, opacity: if app.global_shortcuts { 1.0 } else { 0.4 },
+                            {checkbox("Show notifications", Some("Show a desktop notification with the new state when a shortcut is used."), app.shortcut_notifications, move |on| {
+                                if daemon::set_shortcut_notifications(on) {
+                                    notify_ctx.settings.update(|s| { s.shortcut_notifications = on; let _ = s.save(); });
+                                }
+                            })}
+                        }
                         if let Some(error) = shortcut_error {
                             {dim_text(format!("Shortcut setting failed: {error}"), 13.0)}
                         }

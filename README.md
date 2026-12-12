@@ -125,6 +125,8 @@ enabled. While they are enabled the keyboard runs in driver mode (like with Syna
 firmware also lights R, T and P while FN is held, F while the cooling pad is connected and B while the
 Battery Health Optimizer is on; it returns to standalone mode when they
 are disabled or the daemon stops.
+Each shortcut shows a desktop notification with the new state; turn them off with
+"Show notifications" in Settings -> App -> Global shortcuts.
 
 | Shortcut | Action |
 | --- | --- |

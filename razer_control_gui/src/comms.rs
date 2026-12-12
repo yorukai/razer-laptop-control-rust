@@ -76,6 +76,10 @@ pub enum DaemonCommand {
     SetGlobalShortcuts {
         enabled: bool,
     },
+    /// Whether FN shortcuts show a desktop notification.
+    SetShortcutNotifications {
+        enabled: bool,
+    },
     /// Lets the battery charge to 100 % once; the charge limit returns when it is full.
     SetFullChargeOnce {
         enabled: bool,
@@ -181,6 +185,9 @@ pub enum DaemonResponse {
         error: Option<String>,
     },
     SetFullChargeOnce {
+        result: bool,
+    },
+    SetShortcutNotifications {
         result: bool,
     },
     GetEnableLightControl {
@@ -296,7 +303,7 @@ pub fn create() -> Option<UnixListener> {
 /// Starts every message, so a client or daemon of another version is rejected instead of misread.
 const MAGIC: [u8; 4] = *b"RZLC";
 /// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
-const PROTOCOL_VERSION: u32 = 7;
+const PROTOCOL_VERSION: u32 = 8;
 const MAX_MESSAGE_LEN: usize = 64 * 1024;
 const HEADER_LEN: usize = 12;
 /// How long a client waits for the daemon before giving up.

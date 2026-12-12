@@ -112,6 +112,13 @@ pub struct Configuration {
     /// The charge limit is suspended until the battery is full.
     #[serde(default)]
     pub full_charge_once: bool,
+    /// Whether FN shortcuts show a desktop notification.
+    #[serde(default = "default_true")]
+    pub shortcut_notifications: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Configuration {
@@ -127,6 +134,7 @@ impl Configuration {
             battery_health: None,
             global_shortcuts: false,
             full_charge_once: false,
+            shortcut_notifications: true,
         }
     }
 

@@ -20,6 +20,8 @@ pub struct AppSettings {
     pub fan_percent: bool,
     /// Enable system-wide FN shortcuts handled by the daemon.
     pub global_shortcuts: bool,
+    /// Show a desktop notification when an FN shortcut is used.
+    pub shortcut_notifications: bool,
     /// The primary color of the UI.
     pub accent: [u8; 3],
     pub custom_colors: Vec<[u8; 3]>,
@@ -32,6 +34,7 @@ impl Default for AppSettings {
             fahrenheit: false,
             fan_percent: false,
             global_shortcuts: false,
+            shortcut_notifications: true,
             accent: crate::ui::theme::DEFAULT_ACCENT,
             custom_colors: Vec::new(),
         }

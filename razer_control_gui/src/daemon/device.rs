@@ -271,6 +271,28 @@ impl DeviceManager {
             .is_some_and(|config| config.global_shortcuts)
     }
 
+    pub fn shortcut_notifications(&mut self) -> bool {
+        self.get_config()
+            .is_none_or(|config| config.shortcut_notifications)
+    }
+
+    pub fn set_shortcut_notifications(&mut self, enabled: bool) -> bool {
+        crate::notify::set_enabled(enabled);
+        let Some(config) = self.get_config() else {
+            return false;
+        };
+        config.shortcut_notifications = enabled;
+        config.write_to_file().is_ok()
+    }
+
+    /// The charge limit the battery health optimizer is set to, if it is on.
+    pub fn charge_limit(&mut self) -> Option<u8> {
+        self.get_config()
+            .and_then(|config| config.battery_health)
+            .filter(|bho| bho.enabled)
+            .map(|bho| bho.threshold)
+    }
+
     pub fn set_global_shortcuts_enabled(&mut self, enabled: bool) -> io::Result<()> {
         let config = self
             .get_config()
@@ -946,27 +968,28 @@ impl DeviceManager {
         self.config.as_ref()?.cooling_pad.active_preset
     }
 
-    /// Switches the pad fan to the next preset, from automatic to the first one.
-    pub fn next_cooling_pad_preset(&mut self) -> bool {
-        if self.cooling_pad.is_none() {
-            return false;
-        }
-        let Some(pad) = self
-            .config
-            .as_ref()
-            .map(|config| config.cooling_pad.clone())
-        else {
-            return false;
-        };
+    /// Switches the pad fan to the next preset, from automatic to the first one, and describes
+    /// it. None without a connected pad.
+    pub fn next_cooling_pad_preset(&mut self) -> Option<String> {
+        self.cooling_pad.as_ref()?;
+        let pad = self.config.as_ref()?.cooling_pad.clone();
         let next = pad
             .active_preset
             .map_or(0, |index| (index + 1) % config::PAD_PRESETS);
         let index = usize::from(next);
-        let ok = if let Some(rpm) = pad.preset_rpms.get(index) {
+        let (ok, description) = if let Some(rpm) = pad.preset_rpms.get(index) {
             self.set_cooling_pad_curve(false, pad.curve_sensor, pad.curve);
-            self.set_cooling_pad_fan_rpm(*rpm)
+            let name = ["Low", "Medium", "High"][index];
+            (
+                self.set_cooling_pad_fan_rpm(*rpm),
+                format!("{name}, {rpm} RPM"),
+            )
         } else {
-            self.set_cooling_pad_curve(true, pad.curve_sensor, pad.preset_curves[index - 3])
+            let name = ["Quiet", "Balanced", "Performance"][index - 3];
+            (
+                self.set_cooling_pad_curve(true, pad.curve_sensor, pad.preset_curves[index - 3]),
+                format!("Smart fan curve: {name}"),
+            )
         };
         if let Some(config) = self.get_config() {
             config.cooling_pad.active_preset = Some(next);
@@ -976,7 +999,10 @@ impl DeviceManager {
         }
         info!("Cooling pad fan preset {next}");
         events::notify(DaemonEvent::CoolingPadPresetChanged);
-        ok
+        if !ok {
+            warn!("The cooling pad did not accept fan preset {next}");
+        }
+        Some(description)
     }
 
     /// The sensor to read for the smart fan curve, if it is on and a pad is connected. The

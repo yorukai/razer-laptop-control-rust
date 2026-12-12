@@ -12,6 +12,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::kbd::keys;
+use crate::notify;
 
 const RAZER_VENDOR: u16 = 0x1532;
 const BLADE_16_2024_PRODUCT: u16 = 0x02b7;
@@ -424,6 +425,7 @@ impl Worker {
     fn toggle_touchpad(&mut self) {
         if self.disabled_touchpad.take().is_some() {
             log::info!("Touchpad enabled");
+            notify::shortcut("Touchpad enabled", "");
             return;
         }
         match find_touchpad().and_then(|touchpad| {
@@ -432,6 +434,7 @@ impl Worker {
         }) {
             Ok(touchpad) => {
                 log::info!("Touchpad disabled");
+                notify::shortcut("Touchpad disabled", "Press FN+T to enable it again.");
                 self.disabled_touchpad = Some(touchpad);
             }
             Err(error) => log::warn!("Could not disable the touchpad: {error}"),
