@@ -122,7 +122,7 @@ systems without `uaccess` may require the daemon user to be in the `input` group
 feature currently supports the Razer Blade 16 (2024) only.
 Shortcut hints are shown beside the corresponding laptop controls when global shortcuts are
 enabled. While they are enabled the keyboard runs in driver mode (like with Synapse), so the
-firmware also lights R, T, P and B while FN is held; it returns to standalone mode when they
+firmware also lights R, T, P and B while FN is held (it has no light for F); it returns to standalone mode when they
 are disabled or the daemon stops.
 
 | Shortcut | Action |
@@ -130,6 +130,7 @@ are disabled or the daemon stops.
 | FN+P | Cycle performance modes (HyperBoost only on AC) |
 | FN+T | Disable / enable the built-in touchpad on any desktop (re-enabled when shortcuts are turned off or the daemon stops) |
 | FN+B | Allow a full charge once while the Battery Health Optimizer is on |
+| FN+F | Cycle the cooling pad fan: Low, Medium, High, then the Quiet, Balanced and Performance curves |
 
 Builds from a git checkout, including `./install.sh` and `razer-blade-control-git`,
 carry the commit in their version (for example `1.2.0+git.6f56a27`), while release

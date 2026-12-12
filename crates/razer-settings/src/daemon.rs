@@ -243,6 +243,24 @@ pub fn set_cooling_pad_fan(rpm: i32) -> bool {
     )
 }
 
+pub fn set_cooling_pad_presets(rpms: [i32; 3], curves: [[u16; 7]; 3], active: Option<u8>) -> bool {
+    matches!(
+        send(DaemonCommand::SetCoolingPadPresets {
+            rpms,
+            curves,
+            active
+        }),
+        Some(DaemonResponse::SetCoolingPadPresets { result: true })
+    )
+}
+
+pub fn get_cooling_pad_preset() -> Option<u8> {
+    match send(DaemonCommand::GetCoolingPadPreset)? {
+        DaemonResponse::GetCoolingPadPreset { active } => active,
+        _ => None,
+    }
+}
+
 pub fn set_cooling_pad_curve(enabled: bool, sensor: u8, curve: [u16; 7]) -> bool {
     matches!(
         send(DaemonCommand::SetCoolingPadCurve {

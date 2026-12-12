@@ -242,6 +242,7 @@ pub fn PadFanCard() -> Element {
     let preset_ctx = ctx.clone();
     let reset_ctx = ctx.clone();
     let unit_ctx = ctx.clone();
+    let shortcuts_enabled = ctx.shortcuts_enabled();
     let percent_ctx = ctx.clone();
     let slide_ctx = ctx.clone();
     let curve_preset_ctx = ctx.clone();
@@ -333,7 +334,8 @@ pub fn PadFanCard() -> Element {
                         if toggle_ctx.store.get_untracked().active_profile().cooling_pad.fan_enabled == on { return; }
                         toggle_ctx.edit(|p| p.cooling_pad.fan_enabled = on, apply_pad);
                     })}
-                    Border { Grid.column: 1,
+                    StackPanel { Grid.column: 1, orientation: Orientation::Horizontal, spacing: 16.0,
+                        if shortcuts_enabled { {key_hint("FN", "F")} }
                         {segmented(&["°C", "°F"], usize::from(settings.fahrenheit), move |i| {
                             unit_ctx.settings.update(|s| { s.fahrenheit = i == 1; let _ = s.save(); });
                         })}

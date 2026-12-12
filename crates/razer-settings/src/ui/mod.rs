@@ -256,6 +256,17 @@ impl Ctx {
                 self.battery_status
                     .set_if_changed(daemon::get_battery_status());
             }
+            daemon::Event::Changed(DaemonEvent::CoolingPadPresetChanged) => {
+                // The daemon already runs the preset; only the profile follows it.
+                if let Some(index) = daemon::get_cooling_pad_preset() {
+                    self.store.update(|store| {
+                        store.active_profile_mut().cooling_pad.select_preset(index);
+                        let _ = store.save();
+                    });
+                    crate::tray::refresh();
+                }
+                self.refresh_pad();
+            }
             daemon::Event::Changed(DaemonEvent::ShortcutsStateChanged) => {
                 self.sync_active_profile_power();
             }

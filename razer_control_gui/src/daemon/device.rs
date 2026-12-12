@@ -906,6 +906,62 @@ impl DeviceManager {
         true
     }
 
+    pub fn set_cooling_pad_presets(
+        &mut self,
+        rpms: [i32; 3],
+        curves: [[u16; 7]; 3],
+        active: Option<u8>,
+    ) -> bool {
+        let Some(config) = self.get_config() else {
+            return false;
+        };
+        let pad = &mut config.cooling_pad;
+        pad.preset_rpms = rpms;
+        pad.preset_curves = curves;
+        pad.active_preset = active.filter(|index| *index < config::PAD_PRESETS);
+        if let Err(error) = config.write_to_file() {
+            eprintln!("Error write config {:?}", error);
+        }
+        true
+    }
+
+    pub fn cooling_pad_preset(&self) -> Option<u8> {
+        self.config.as_ref()?.cooling_pad.active_preset
+    }
+
+    /// Switches the pad fan to the next preset, from automatic to the first one.
+    pub fn next_cooling_pad_preset(&mut self) -> bool {
+        if self.cooling_pad.is_none() {
+            return false;
+        }
+        let Some(pad) = self
+            .config
+            .as_ref()
+            .map(|config| config.cooling_pad.clone())
+        else {
+            return false;
+        };
+        let next = pad
+            .active_preset
+            .map_or(0, |index| (index + 1) % config::PAD_PRESETS);
+        let index = usize::from(next);
+        let ok = if let Some(rpm) = pad.preset_rpms.get(index) {
+            self.set_cooling_pad_curve(false, pad.curve_sensor, pad.curve);
+            self.set_cooling_pad_fan_rpm(*rpm)
+        } else {
+            self.set_cooling_pad_curve(true, pad.curve_sensor, pad.preset_curves[index - 3])
+        };
+        if let Some(config) = self.get_config() {
+            config.cooling_pad.active_preset = Some(next);
+            if let Err(error) = config.write_to_file() {
+                eprintln!("Error write config {:?}", error);
+            }
+        }
+        info!("Cooling pad fan preset {next}");
+        events::notify(DaemonEvent::CoolingPadPresetChanged);
+        ok
+    }
+
     /// The sensor to read for the smart fan curve, if it is on and a pad is connected. The
     /// generation identifies the settings, so a reading that took a while is not applied after
     /// they changed.

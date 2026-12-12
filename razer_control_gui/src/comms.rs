@@ -86,6 +86,15 @@ pub enum DaemonCommand {
     SetCoolingPadFanSpeed {
         rpm: i32,
     },
+    /// The fan presets FN+F cycles through: Low, Medium and High at a fixed speed, then the
+    /// Quiet, Balanced and Performance curves. `active` is the index of the current one, if any.
+    SetCoolingPadPresets {
+        rpms: [i32; 3],
+        curves: [[u16; 7]; 3],
+        active: Option<u8>,
+    },
+    /// The preset FN+F last switched to, as an index into the presets.
+    GetCoolingPadPreset,
     /// The daemon follows the curve on its own, also while no app is running.
     SetCoolingPadCurve {
         enabled: bool,
@@ -192,6 +201,12 @@ pub enum DaemonResponse {
     SetCoolingPadCurve {
         result: bool,
     },
+    SetCoolingPadPresets {
+        result: bool,
+    },
+    GetCoolingPadPreset {
+        active: Option<u8>,
+    },
     SetCoolingPadEffect {
         result: bool,
     },
@@ -244,6 +259,8 @@ pub enum DaemonEvent {
     BatteryStatusChanged,
     /// A global shortcut changed the active power state.
     ShortcutsStateChanged,
+    /// FN+F switched the cooling pad fan to another preset.
+    CoolingPadPresetChanged,
 }
 
 pub fn bind() -> Option<UnixStream> {
@@ -279,7 +296,7 @@ pub fn create() -> Option<UnixListener> {
 /// Starts every message, so a client or daemon of another version is rejected instead of misread.
 const MAGIC: [u8; 4] = *b"RZLC";
 /// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
-const PROTOCOL_VERSION: u32 = 6;
+const PROTOCOL_VERSION: u32 = 7;
 const MAX_MESSAGE_LEN: usize = 64 * 1024;
 const HEADER_LEN: usize = 12;
 /// How long a client waits for the daemon before giving up.

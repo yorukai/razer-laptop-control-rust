@@ -367,7 +367,39 @@ impl CoolingPadSettings {
             // 0 is automatic control.
             ok &= daemon::set_cooling_pad_fan(if self.fan_enabled { self.fan_rpm } else { 0 });
         }
+        let mut rpms = self.fan_rpms;
+        if self.fan_enabled && !self.fan_curve {
+            rpms[self.fan_preset.index()] = self.fan_rpm;
+        }
+        ok &= daemon::set_cooling_pad_presets(rpms, self.curves, self.active_preset());
         ok
+    }
+
+    /// The index FN+F cycles with: the fixed speeds, then the curves.
+    fn active_preset(&self) -> Option<u8> {
+        if !self.fan_enabled {
+            return None;
+        }
+        let index = if self.fan_curve {
+            FanPreset::ALL.len() + self.curve_preset.index()
+        } else {
+            self.fan_preset.index()
+        };
+        u8::try_from(index).ok()
+    }
+
+    /// Follows a preset that FN+F switched the daemon to.
+    pub fn select_preset(&mut self, index: u8) {
+        let index = usize::from(index);
+        self.fan_enabled = true;
+        if let Some(preset) = FanPreset::ALL.get(index).copied() {
+            self.fan_curve = false;
+            self.fan_preset = preset;
+            self.fan_rpm = self.fan_rpms[index].clamp(preset.range().0, preset.range().1);
+        } else if let Some(preset) = CurvePreset::ALL.get(index - FanPreset::ALL.len()).copied() {
+            self.fan_curve = true;
+            self.curve_preset = preset;
+        }
     }
 
     pub fn effect_params(&self) -> Vec<u8> {

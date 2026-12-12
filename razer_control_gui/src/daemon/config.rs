@@ -41,7 +41,15 @@ pub struct CoolingPadConfig {
     pub curve_enabled: bool,
     pub curve_sensor: u8,
     pub curve: [u16; 7],
+    /// The fixed speeds and curves FN+F cycles through, as the app last sent them.
+    pub preset_rpms: [i32; 3],
+    pub preset_curves: [[u16; 7]; 3],
+    /// Index into the fixed speeds, then the curves; None while the fan is automatic.
+    pub active_preset: Option<u8>,
 }
+
+/// The number of fan presets FN+F cycles through.
+pub const PAD_PRESETS: u8 = 6;
 
 impl CoolingPadConfig {
     pub fn new() -> CoolingPadConfig {
@@ -52,6 +60,14 @@ impl CoolingPadConfig {
             curve_enabled: false,
             curve_sensor: 0,
             curve: [0; 7],
+            // The app's defaults, until it sends the profile's own.
+            preset_rpms: [1200, 2200, 2700],
+            preset_curves: [
+                [500, 600, 800, 1000, 1300, 1600, 1600],
+                [800, 1100, 1350, 1650, 1850, 2000, 2000],
+                [1200, 1600, 2000, 2400, 2800, 3200, 3200],
+            ],
+            active_preset: None,
         }
     }
 }

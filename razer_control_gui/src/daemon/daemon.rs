@@ -205,6 +205,13 @@ fn on_shortcut(shortcut: Shortcut) {
             }
             return;
         }
+        Shortcut::PadFan => {
+            // Notifies its own event, since the laptop power state is unchanged.
+            if !device.next_cooling_pad_preset() {
+                warn!("FN+F needs a connected cooling pad");
+            }
+            return;
+        }
         // The input worker grabs or releases the touchpad itself.
         Shortcut::Touchpad => return,
     };
@@ -720,6 +727,18 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
         } => Some(comms::DaemonResponse::SetCoolingPadCurve {
             result: d.set_cooling_pad_curve(enabled, sensor, curve),
         }),
+        comms::DaemonCommand::SetCoolingPadPresets {
+            rpms,
+            curves,
+            active,
+        } => Some(comms::DaemonResponse::SetCoolingPadPresets {
+            result: d.set_cooling_pad_presets(rpms, curves, active),
+        }),
+        comms::DaemonCommand::GetCoolingPadPreset => {
+            Some(comms::DaemonResponse::GetCoolingPadPreset {
+                active: d.cooling_pad_preset(),
+            })
+        }
         comms::DaemonCommand::SetCoolingPadEffect { name, params } => {
             Some(comms::DaemonResponse::SetCoolingPadEffect {
                 result: d.set_cooling_pad_effect(name, params),

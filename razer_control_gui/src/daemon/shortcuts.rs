@@ -30,6 +30,7 @@ pub enum Shortcut {
     Performance,
     Touchpad,
     FullCharge,
+    PadFan,
 }
 
 #[repr(C)]
@@ -541,6 +542,7 @@ fn shortcut_for_key(code: u16) -> Option<Shortcut> {
         25 => Some(Shortcut::Performance), // KEY_P
         20 => Some(Shortcut::Touchpad),    // KEY_T
         48 => Some(Shortcut::FullCharge),  // KEY_B
+        33 => Some(Shortcut::PadFan),      // KEY_F
         _ => None,
     }
 }
