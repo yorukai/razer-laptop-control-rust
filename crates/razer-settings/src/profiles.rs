@@ -153,39 +153,102 @@ impl PowerSettings {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EffectKind {
+    AudioMeter,
+    Breathing,
+    Fire,
+    Reactive,
+    Ripple,
+    SpectrumCycling,
+    Starlight,
     Static,
     StaticGradient,
+    Tidal,
+    Wave,
     WaveGradient,
-    Breathing,
+    Wheel,
 }
 
 impl EffectKind {
-    pub const ALL: [EffectKind; 4] = [
+    /// In the order the effect list shows them.
+    pub const ALL: [EffectKind; 13] = [
+        EffectKind::AudioMeter,
+        EffectKind::Breathing,
+        EffectKind::Fire,
+        EffectKind::Reactive,
+        EffectKind::Ripple,
+        EffectKind::SpectrumCycling,
+        EffectKind::Starlight,
         EffectKind::Static,
         EffectKind::StaticGradient,
+        EffectKind::Tidal,
+        EffectKind::Wave,
         EffectKind::WaveGradient,
-        EffectKind::Breathing,
+        EffectKind::Wheel,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            EffectKind::AudioMeter => "Audio Meter",
+            EffectKind::Breathing => "Breathing",
+            EffectKind::Fire => "Fire",
+            EffectKind::Reactive => "Reactive",
+            EffectKind::Ripple => "Ripple",
+            EffectKind::SpectrumCycling => "Spectrum Cycling",
+            EffectKind::Starlight => "Starlight",
             EffectKind::Static => "Static",
             EffectKind::StaticGradient => "Static Gradient",
+            EffectKind::Tidal => "Tidal",
+            EffectKind::Wave => "Wave",
             EffectKind::WaveGradient => "Wave Gradient",
-            EffectKind::Breathing => "Breathing",
+            EffectKind::Wheel => "Wheel",
         }
     }
 
+    pub fn uses_color(self) -> bool {
+        !matches!(
+            self,
+            EffectKind::AudioMeter
+                | EffectKind::Fire
+                | EffectKind::SpectrumCycling
+                | EffectKind::Wave
+                | EffectKind::Wheel
+        )
+    }
+
     pub fn uses_second_color(self) -> bool {
-        matches!(self, EffectKind::StaticGradient | EffectKind::WaveGradient)
+        matches!(
+            self,
+            EffectKind::StaticGradient
+                | EffectKind::WaveGradient
+                | EffectKind::Starlight
+                | EffectKind::Tidal
+        )
+    }
+
+    /// A short explanation for effects that depend on more than colours.
+    pub fn note(self) -> Option<&'static str> {
+        match self {
+            EffectKind::AudioMeter => Some("Shows the level of the default audio output. Needs parec (PulseAudio or PipeWire-Pulse)."),
+            EffectKind::Reactive | EffectKind::Ripple => Some("Lights up from the keys you press."),
+            _ => None,
+        }
     }
 
     fn daemon_name(self) -> &'static str {
         match self {
+            EffectKind::AudioMeter => "audio_meter",
+            EffectKind::Breathing => "breathing_single",
+            EffectKind::Fire => "fire",
+            EffectKind::Reactive => "reactive",
+            EffectKind::Ripple => "ripple",
+            EffectKind::SpectrumCycling => "spectrum_cycling",
+            EffectKind::Starlight => "starlight",
             EffectKind::Static => "static",
             EffectKind::StaticGradient => "static_gradient",
+            EffectKind::Tidal => "tidal",
+            EffectKind::Wave => "wave",
             EffectKind::WaveGradient => "wave_gradient",
-            EffectKind::Breathing => "breathing_single",
+            EffectKind::Wheel => "wheel",
         }
     }
 }
@@ -213,9 +276,17 @@ impl KeyboardSettings {
         let [r, g, b] = self.color1;
         let [r2, g2, b2] = self.color2;
         let params = match self.effect {
-            EffectKind::Static => vec![r, g, b],
-            EffectKind::StaticGradient | EffectKind::WaveGradient => vec![r, g, b, r2, g2, b2],
+            EffectKind::Static | EffectKind::Reactive | EffectKind::Ripple => vec![r, g, b],
+            EffectKind::StaticGradient
+            | EffectKind::WaveGradient
+            | EffectKind::Starlight
+            | EffectKind::Tidal => vec![r, g, b, r2, g2, b2],
             EffectKind::Breathing => vec![r, g, b, 10],
+            EffectKind::AudioMeter
+            | EffectKind::Fire
+            | EffectKind::SpectrumCycling
+            | EffectKind::Wave
+            | EffectKind::Wheel => vec![],
         };
         daemon::set_effect(self.effect.daemon_name(), params)
     }

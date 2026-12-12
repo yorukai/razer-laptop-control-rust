@@ -1,5 +1,6 @@
 pub mod board;
 pub mod effects;
+pub mod keys;
 use crate::device;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -98,6 +99,15 @@ impl EffectLayer {
             "Wave Gradient" => effects::WaveGradient::create(args),
             "Breathing Single" => effects::BreathSingle::create(args),
             "Static Gradient" => effects::StaticGradient::create(args),
+            "Audio Meter" => effects::AudioMeter::create(args),
+            "Fire" => effects::Fire::create(args),
+            "Reactive" => effects::Reactive::create(args),
+            "Ripple" => effects::Ripple::create(args),
+            "Spectrum Cycling" => effects::SpectrumCycling::create(args),
+            "Starlight" => effects::Starlight::create(args),
+            "Tidal" => effects::Tidal::create(args),
+            "Wave" => effects::Wave::create(args),
+            "Wheel" => effects::Wheel::create(args),
             _ => {
                 eprintln!("Effect failed to load. Invalid name: {}", name);
                 return None;

@@ -25,7 +25,7 @@
 | Fans | Auto or manual RPM per power state; each cooling pad preset (Low / Medium / High) remembers its own speed |
 | FN shortcuts | Optional global FN+P/T/B shortcuts on the Blade 16 (2024); normal keyboard input is passed through |
 | Smart Fan Curve | Drag-and-drop curve editor for the Razer Laptop Cooling Pad with an RPM / % toggle |
-| Lighting | Brightness, logo mode, static / breathing / spectrum effects, preset and custom colours |
+| Lighting | Brightness, logo mode, preset and custom colours; effects: Audio Meter, Breathing, Fire, Reactive, Ripple, Spectrum Cycling, Starlight, Static, Static Gradient, Tidal, Wave, Wave Gradient, Wheel (Audio Meter needs `parec`) |
 | Battery Health Optimizer | Fixed charge-limit steps (50 - 80 %), kept in the firmware after restarts; can allow one full charge (FN+B) |
 | Battery status | Level, charging state and power, and a warning when charging stops below the limit |
 | Profiles | Any number of named profiles; power, fan, lighting, battery and pad settings are all part of a profile |

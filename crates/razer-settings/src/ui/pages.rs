@@ -246,7 +246,12 @@ fn Lighting() -> Element {
                         if effect_ctx.store.get_untracked().active_profile().keyboard.effect == kind { return; }
                         effect_ctx.edit(|p| p.keyboard.effect = kind, |p| p.keyboard.apply());
                     }))}
-                    {setting_row("Color", rsx! { ColorField { target: ColorTarget::Keyboard1 } })}
+                    if keyboard.effect.uses_color() {
+                        {setting_row("Color", rsx! { ColorField { target: ColorTarget::Keyboard1 } })}
+                    }
+                    if let Some(note) = keyboard.effect.note() {
+                        {dim_text(note, 13.0)}
+                    }
                     if keyboard.effect.uses_second_color() {
                         {setting_row("Second color", rsx! { ColorField { target: ColorTarget::Keyboard2 } })}
                     }

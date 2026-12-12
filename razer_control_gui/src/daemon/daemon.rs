@@ -112,6 +112,7 @@ fn main() {
     start_screensaver_monitor_task();
     start_battery_monitor_task();
     start_full_charge_task();
+    shortcuts::start_key_listener();
     let clean_thread = start_shutdown_task();
 
     if let Some(listener) = comms::create() {
@@ -588,6 +589,15 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
                     "static_gradient" => kbd::effects::StaticGradient::create(params),
                     "wave_gradient" => kbd::effects::WaveGradient::create(params),
                     "breathing_single" => kbd::effects::BreathSingle::create(params),
+                    "audio_meter" => kbd::effects::AudioMeter::create(params),
+                    "fire" => kbd::effects::Fire::create(params),
+                    "reactive" => kbd::effects::Reactive::create(params),
+                    "ripple" => kbd::effects::Ripple::create(params),
+                    "spectrum_cycling" => kbd::effects::SpectrumCycling::create(params),
+                    "starlight" => kbd::effects::Starlight::create(params),
+                    "tidal" => kbd::effects::Tidal::create(params),
+                    "wave" => kbd::effects::Wave::create(params),
+                    "wheel" => kbd::effects::Wheel::create(params),
                     _ => None,
                 };
 

@@ -234,6 +234,13 @@ impl KeyboardData {
         }
     }
 
+    /// Sets one key, addressed by row and column
+    pub fn set_key_colour(&mut self, row: usize, col: usize, (r, g, b): (u8, u8, u8)) {
+        if row < ROWS && col < KEYS_PER_ROW {
+            self.rows[row].set_key_color(col, r, g, b)
+        }
+    }
+
     /// Sets the entire keyboard to a colour
     pub fn set_kbd_colour(&mut self, r: u8, g: u8, b: u8) {
         for row in self.rows.iter_mut().take(ROWS) {

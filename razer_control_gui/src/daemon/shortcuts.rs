@@ -11,6 +11,8 @@ use std::sync::{mpsc, Arc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::kbd::keys;
+
 const RAZER_VENDOR: u16 = 0x1532;
 const BLADE_16_2024_PRODUCT: u16 = 0x02b7;
 const FN_REPORT_ID: u8 = 0x04;
@@ -303,6 +305,9 @@ impl Worker {
             for chunk in bytes[..count].chunks_exact(INPUT_EVENT_BYTES) {
                 let event =
                     unsafe { std::ptr::read_unaligned(chunk.as_ptr().cast::<InputEvent>()) };
+                if event.event_type == EV_KEY && event.value == 1 {
+                    keys::key_pressed(event.code);
+                }
                 self.handle_event(event)?;
             }
         }
@@ -441,6 +446,94 @@ impl Worker {
         };
         self.virtual_keyboard.write_all(bytes)
     }
+}
+
+/// Reads key presses for effects that react to typing, without grabbing the keyboard. While
+/// global shortcuts grab it, the shortcut worker reports the presses instead.
+pub fn start_key_listener() -> JoinHandle<()> {
+    thread::spawn(|| loop {
+        if !keys::wanted() {
+            thread::sleep(Duration::from_millis(500));
+            continue;
+        }
+        match find_razer_keyboards() {
+            Ok(keyboards) if !keyboards.is_empty() => listen_for_keys(&keyboards),
+            Ok(_) => log::debug!("No Razer keyboard event device for reactive lighting"),
+            Err(error) => log::debug!("Reactive lighting cannot read the keyboard: {error}"),
+        }
+        thread::sleep(Duration::from_secs(2));
+    })
+}
+
+fn listen_for_keys(keyboards: &[File]) {
+    let mut fds: Vec<_> = keyboards
+        .iter()
+        .map(|file| libc::pollfd {
+            fd: file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        })
+        .collect();
+    let mut bytes = [0u8; INPUT_EVENT_BYTES * 64];
+    while keys::wanted() {
+        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, 250) } < 0 {
+            if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return;
+        }
+        for (fd, mut file) in fds.iter_mut().zip(keyboards) {
+            if fd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+                return;
+            }
+            if fd.revents & libc::POLLIN == 0 {
+                continue;
+            }
+            while let Ok(count @ 1..) = file.read(&mut bytes) {
+                let count = count - count % INPUT_EVENT_BYTES;
+                for chunk in bytes[..count].chunks_exact(INPUT_EVENT_BYTES) {
+                    let event =
+                        unsafe { std::ptr::read_unaligned(chunk.as_ptr().cast::<InputEvent>()) };
+                    if event.event_type == EV_KEY && event.value == 1 {
+                        keys::key_pressed(event.code);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Every Razer keyboard event device, opened for reading only.
+fn find_razer_keyboards() -> io::Result<Vec<File>> {
+    let mut keyboards = Vec::new();
+    for entry in fs::read_dir("/dev/input")?.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with("event") {
+            continue;
+        }
+        let Ok(file) = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC)
+            .open(entry.path())
+        else {
+            continue;
+        };
+        let mut id = InputId::default();
+        if unsafe {
+            libc::ioctl(
+                file.as_raw_fd(),
+                ev_ior(0x02, size_of::<InputId>()),
+                &mut id,
+            )
+        } < 0
+            || id.vendor != RAZER_VENDOR
+        {
+            continue;
+        }
+        if device_name(file.as_raw_fd()).is_ok_and(|name| name.contains("Keyboard")) {
+            keyboards.push(file);
+        }
+    }
+    Ok(keyboards)
 }
 
 fn shortcut_for_key(code: u16) -> Option<Shortcut> {
