@@ -102,8 +102,9 @@ fn Performance() -> Element {
     let manual_ctx = ctx.clone();
     let slide_ctx = ctx.clone();
     let slide = use_signal(|| None::<Slide>);
-    let mode = power.mode;
-    let fan_available = power.fan_control_available();
+    let balanced_only = !plugged && ctx.device.get().battery_balanced_only;
+    let mode = if balanced_only { 0 } else { power.mode };
+    let fan_available = balanced_only || power.fan_control_available();
     let manual = power.fan_enabled;
     let fan_range = ctx.device.get().fan_range;
     let shortcuts_enabled = ctx.shortcuts_enabled();
@@ -117,11 +118,18 @@ fn Performance() -> Element {
         Card { width: WIDTH,
             {heading_with_hint("Performance Modes", shortcuts_enabled.then_some(("FN", "P")))}
             {ac_tabs(plugged, move |on| tabs_ctx.plugged.set(on))}
+            if balanced_only {
+                StackPanel { spacing: 10.0,
+                    {mode_button(&ctx, plugged, mode, "Balanced", &icons::gauge(), 0)}
+                    {dim_text("On battery this laptop only runs in Balanced mode.", 13.0)}
+                }
+            } else {
             Grid { column_definitions: "*,*", row_definitions: "Auto,Auto", column_spacing: 12.0, row_spacing: 12.0,
                 {mode_button(&ctx, plugged, mode, "Balanced", &icons::gauge(), 0)}
                 Border { Grid.column: 1, {mode_button(&ctx, plugged, mode, "Silent", &icons::silent(), 3)} }
                 Border { Grid.row: 1, {mode_button(&ctx, plugged, mode, "Turbo", &icons::turbo(), 1)} }
                 Border { Grid.row: 1, Grid.column: 1, {mode_button(&ctx, plugged, mode, "Custom", &icons::custom(), POWER_MODE_CUSTOM)} }
+            }
             }
             if show_hyperboost {
                 Border { margin: (0.0, 12.0, 0.0, 0.0),

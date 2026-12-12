@@ -37,6 +37,8 @@ pub struct DeviceInfo {
     pub has_logo: bool,
     pub has_battery_optimizer: bool,
     pub has_global_shortcuts: bool,
+    /// The firmware only runs Balanced on battery.
+    pub battery_balanced_only: bool,
     /// The lowest and highest manual fan speed the firmware accepts.
     pub fan_range: (i32, i32),
 }
@@ -55,6 +57,7 @@ impl DeviceInfo {
             has_logo: entry.is_some_and(|d| d.has_logo()),
             has_battery_optimizer: daemon::get_bho().is_some(),
             has_global_shortcuts: entry.is_some_and(|d| d.has_feature("global_shortcuts")),
+            battery_balanced_only: entry.is_some_and(|d| d.has_feature("battery_balanced_only")),
             fan_range: entry
                 .and_then(|d| Some((i32::from(*d.fan.first()?), i32::from(*d.fan.get(1)?))))
                 .filter(|(lo, hi)| lo < hi)

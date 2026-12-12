@@ -133,14 +133,23 @@ pub fn install(window: &Ref<Window>) {
                 .active_profile()
                 .power(plugged)
                 .mode;
-            handle.set_is_checked(current == mode);
-            if mode == POWER_MODE_HYPERBOOST {
+            let balanced_only = !plugged && ctx.device.get_untracked().battery_balanced_only;
+            handle.set_is_checked(if balanced_only {
+                mode == 0
+            } else {
+                current == mode
+            });
+            if balanced_only {
+                handle.set_is_visible(mode == 0);
+            } else if mode == POWER_MODE_HYPERBOOST {
                 handle.set_is_visible(
                     plugged
                         && (ctx.pad.get_untracked().present
                             || ctx.settings.get_untracked().always_show_hyperboost
                             || current == mode),
                 );
+            } else {
+                handle.set_is_visible(true);
             }
         }));
         mode_menu.add(item);

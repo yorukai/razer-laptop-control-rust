@@ -256,7 +256,7 @@
        "name": "Razer Blade 16 2024",
        "vid": "1532",
        "pid": "02b7",
-       "features": ["logo", "boost", "bho", "global_shortcuts"],
+       "features": ["logo", "boost", "bho", "global_shortcuts", "battery_balanced_only"],
        "fan": [2000, 4800]
     },
     {

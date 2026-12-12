@@ -453,6 +453,11 @@ impl DeviceManager {
         if !valid_ac(ac) {
             return false;
         }
+        let pwr = if ac == 0 && self.battery_balanced_only() {
+            0
+        } else {
+            pwr
+        };
         let mut res: bool = false;
         if let Some(config) = self.get_config() {
             config.power[ac].power_mode = pwr;
@@ -614,6 +619,12 @@ impl DeviceManager {
         }
 
         0
+    }
+
+    /// Some models (like Synapse shows them) only run Balanced on battery.
+    pub fn battery_balanced_only(&mut self) -> bool {
+        self.get_device()
+            .is_some_and(|laptop| laptop.have_feature("battery_balanced_only".into()))
     }
 
     pub fn get_power_mode(&mut self, ac: usize) -> u8 {
@@ -1629,6 +1640,12 @@ impl RazerLaptop {
     }
 
     pub fn set_power_mode(&mut self, mode: u8, cpu_boost: u8, gpu_boost: u8) -> bool {
+        // The firmware of these models only runs Balanced on battery.
+        let mode = if self.ac_state == 0 && self.have_feature("battery_balanced_only".into()) {
+            0
+        } else {
+            mode
+        };
         if mode <= 3 || mode == 7 {
             self.power = mode;
             self.set_power(0x01);

@@ -189,6 +189,13 @@ fn on_shortcut(shortcut: Shortcut) {
             let current = device.get_power_mode(ac);
             let cpu = device.get_cpu_boost(ac);
             let gpu = device.get_gpu_boost(ac);
+            if ac == 0 && device.battery_balanced_only() {
+                notify::shortcut(
+                    "Performance mode: Balanced",
+                    "Only Balanced is available on battery.",
+                );
+                return;
+            }
             let mut modes = vec![0, 3, 1, 4];
             if ac == 1 {
                 modes.push(7);
