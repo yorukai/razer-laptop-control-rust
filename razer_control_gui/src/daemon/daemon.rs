@@ -111,6 +111,7 @@ fn main() {
     start_cooling_pad_monitor_task();
     start_screensaver_monitor_task();
     start_battery_monitor_task();
+    start_full_charge_task();
     let clean_thread = start_shutdown_task();
 
     if let Some(listener) = comms::create() {
@@ -195,14 +196,13 @@ fn on_shortcut(shortcut: Shortcut) {
                 .map_or(modes[0], |index| modes[(index + 1) % modes.len()]);
             device.set_power_mode(ac, next, cpu, gpu)
         }
-        Shortcut::Brightness => {
-            let current = device.get_brightness(ac);
-            let levels = [0, 25, 50, 75, 100];
-            let next = levels
-                .iter()
-                .position(|level| *level == current)
-                .map_or(levels[0], |index| levels[(index + 1) % levels.len()]);
-            device.set_brightness(ac, next)
+        Shortcut::FullCharge => {
+            // Notifies the battery events itself; the power state is unchanged.
+            let enabled = !device.full_charge_once();
+            if !device.set_full_charge_once(enabled) {
+                warn!("FN+B needs the battery health optimizer to be on");
+            }
+            return;
         }
         // The input worker grabs or releases the touchpad itself.
         Shortcut::Touchpad => return,
@@ -248,6 +248,14 @@ pub fn start_keyboard_animator_task() -> JoinHandle<()> {
         }
 
         thread::sleep(std::time::Duration::from_millis(kbd::ANIMATION_SLEEP_MS));
+    })
+}
+
+/// Turns the charge limit back on once a full charge has finished, also without UPower.
+fn start_full_charge_task() -> JoinHandle<()> {
+    thread::spawn(|| loop {
+        dev_manager().finish_full_charge_once();
+        thread::sleep(std::time::Duration::from_secs(15));
     })
 }
 
@@ -628,6 +636,11 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
         comms::DaemonCommand::SetBatteryHealthOptimizer { is_on, threshold } => {
             Some(comms::DaemonResponse::SetBatteryHealthOptimizer {
                 result: d.set_bho_handler(is_on, threshold),
+            })
+        }
+        comms::DaemonCommand::SetFullChargeOnce { enabled } => {
+            Some(comms::DaemonResponse::SetFullChargeOnce {
+                result: d.set_full_charge_once(enabled),
             })
         }
         comms::DaemonCommand::GetBatteryHealthOptimizer() => {

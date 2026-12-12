@@ -93,6 +93,9 @@ pub struct Configuration {
     /// Whether FN global shortcuts are enabled for the supported Blade 16 keyboard.
     #[serde(default)]
     pub global_shortcuts: bool,
+    /// The charge limit is suspended until the battery is full.
+    #[serde(default)]
+    pub full_charge_once: bool,
 }
 
 impl Configuration {
@@ -107,6 +110,7 @@ impl Configuration {
             cooling_pad: CoolingPadConfig::new(),
             battery_health: None,
             global_shortcuts: false,
+            full_charge_once: false,
         }
     }
 

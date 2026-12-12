@@ -186,7 +186,6 @@ fn Lighting() -> Element {
     let profile = store.active_profile();
     let power = profile.power(plugged).clone();
     let keyboard = profile.keyboard.clone();
-    let shortcuts_enabled = ctx.shortcuts_enabled();
 
     let tabs_ctx = ctx.clone();
     let switch_ctx = ctx.clone();
@@ -218,9 +217,6 @@ fn Lighting() -> Element {
                             |p| p.apply_power(plugged),
                         );
                     })}
-                    if shortcuts_enabled {
-                        Border { Grid.column: 1, {key_hint("FN", "B")} }
-                    }
                 }
                 Border { margin: (0.0, 24.0, 0.0, 18.0),
                     {badge_slider(i32::from(power.brightness), 0, 100, 5, "OFF", "BRIGHT", move |value| {
@@ -275,11 +271,20 @@ fn Battery() -> Element {
     let slider_ctx = ctx.clone();
     let combo_ctx = ctx.clone();
     let retry_ctx = ctx.clone();
+    let full_ctx = ctx.clone();
+    let full_charge = ctx
+        .battery_status
+        .get()
+        .is_some_and(|status| status.full_charge_once);
+    let shortcuts_enabled = ctx.shortcuts_enabled();
     let actual = ctx.battery_actual.get();
     let applied = actual.is_some_and(|(on, limit)| {
         on == battery.health_optimizer && (!on || limit == battery.threshold)
     });
     let firmware = match actual {
+        Some((true, _)) if full_charge => {
+            "Charging to 100% once, then the limit applies again.".into()
+        }
         Some((true, limit)) => format!("Firmware charge limit: {limit}%."),
         Some((false, _)) => "Firmware charge limit: off.".into(),
         None => "The firmware charge limit could not be verified.".into(),
@@ -318,6 +323,17 @@ fn Battery() -> Element {
                 Grid { Grid.column: 2, column_definitions: "*,Auto",
                     TextBlock { text: "80", foreground: TEXT, font_size: 14.0 }
                     TextBlock { Grid.column: 1, text: "100", foreground: TEXT, font_size: 14.0 }
+                }
+            }
+            Grid { column_definitions: "*,Auto", margin: (0.0, 22.0, 0.0, 0.0),
+                is_enabled: battery.health_optimizer, opacity: if battery.health_optimizer { 1.0 } else { 0.4 },
+                {checkbox("Allow system to fully charge once.", Some("The charge limit turns back on when the battery is full."), full_charge && battery.health_optimizer, move |on| {
+                    if !full_ctx.store.get_untracked().active_profile().battery.health_optimizer { return; }
+                    daemon::set_full_charge_once(on);
+                    full_ctx.battery_status.set(daemon::get_battery_status());
+                })}
+                if shortcuts_enabled {
+                    Border { Grid.column: 1, vertical_alignment: VerticalAlignment::Top, margin: (0.0, 6.0, 0.0, 0.0), {key_hint("FN", "B")} }
                 }
             }
             StackPanel { margin: (0.0, 20.0, 0.0, 0.0), spacing: 8.0,
@@ -487,7 +503,7 @@ fn SettingsApp() -> Element {
                 Card { width: WIDTH,
                     {section_title("Global shortcuts")}
                     StackPanel { margin: (0.0, 12.0, 0.0, 0.0), spacing: 8.0,
-                        {checkbox("Enable FN shortcuts", Some("FN+P cycles performance modes, FN+T disables or enables the built-in touchpad and FN+B changes keyboard brightness. While enabled, the keyboard runs in driver mode, so holding FN also lights R, T, P and B. The Razer keyboard is grabbed while enabled; other keys are passed through."), app.global_shortcuts, move |on| {
+                        {checkbox("Enable FN shortcuts", Some("FN+P cycles performance modes, FN+T disables or enables the built-in touchpad and FN+B lets the battery charge fully once (with the Battery Health Optimizer on). While enabled, the keyboard runs in driver mode, so holding FN also lights R, T, P and B. The Razer keyboard is grabbed while enabled; other keys are passed through."), app.global_shortcuts, move |on| {
                             match daemon::set_global_shortcuts(on) {
                                 Ok(()) => {
                                     shortcuts_ctx.settings.update(|s| {

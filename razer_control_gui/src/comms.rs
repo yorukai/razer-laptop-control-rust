@@ -76,6 +76,10 @@ pub enum DaemonCommand {
     SetGlobalShortcuts {
         enabled: bool,
     },
+    /// Lets the battery charge to 100 % once; the charge limit returns when it is full.
+    SetFullChargeOnce {
+        enabled: bool,
+    },
     GetEnableLightControl,
     GetDeviceName,
     GetCoolingPadState,
@@ -167,6 +171,9 @@ pub enum DaemonResponse {
         result: bool,
         error: Option<String>,
     },
+    SetFullChargeOnce {
+        result: bool,
+    },
     GetEnableLightControl {
         enabled: bool,
     },
@@ -204,6 +211,8 @@ pub struct BatteryStatus {
     pub power_watts: Option<f32>,
     /// The last time the daemon found another charge limit in the firmware and restored it.
     pub limit_restored: Option<LimitRestore>,
+    /// The charge limit is suspended until the battery is full.
+    pub full_charge_once: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -233,7 +242,7 @@ pub enum DaemonEvent {
     BatteryHealthChanged,
     /// The battery level, charging state or power source changed.
     BatteryStatusChanged,
-    /// A global shortcut changed the active power, fan, brightness or lighting state.
+    /// A global shortcut changed the active power state.
     ShortcutsStateChanged,
 }
 
@@ -270,7 +279,7 @@ pub fn create() -> Option<UnixListener> {
 /// Starts every message, so a client or daemon of another version is rejected instead of misread.
 const MAGIC: [u8; 4] = *b"RZLC";
 /// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
-const PROTOCOL_VERSION: u32 = 5;
+const PROTOCOL_VERSION: u32 = 6;
 const MAX_MESSAGE_LEN: usize = 64 * 1024;
 const HEADER_LEN: usize = 12;
 /// How long a client waits for the daemon before giving up.

@@ -204,6 +204,13 @@ pub fn set_bho(is_on: bool, threshold: u8) -> bool {
     )
 }
 
+pub fn set_full_charge_once(enabled: bool) -> bool {
+    matches!(
+        send(DaemonCommand::SetFullChargeOnce { enabled }),
+        Some(DaemonResponse::SetFullChargeOnce { result: true })
+    )
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CoolingPadState {
     pub present: bool,

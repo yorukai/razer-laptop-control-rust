@@ -26,7 +26,7 @@
 | FN shortcuts | Optional global FN+P/T/B shortcuts on the Blade 16 (2024); normal keyboard input is passed through |
 | Smart Fan Curve | Drag-and-drop curve editor for the Razer Laptop Cooling Pad with an RPM / % toggle |
 | Lighting | Brightness, logo mode, static / breathing / spectrum effects, preset and custom colours |
-| Battery Health Optimizer | Fixed charge-limit steps (50 - 80 %), kept in the firmware after restarts |
+| Battery Health Optimizer | Fixed charge-limit steps (50 - 80 %), kept in the firmware after restarts; can allow one full charge (FN+B) |
 | Battery status | Level, charging state and power, and a warning when charging stops below the limit |
 | Profiles | Any number of named profiles; power, fan, lighting, battery and pad settings are all part of a profile |
 | Theming | Choose your own primary colour instead of Razer green |
@@ -129,7 +129,7 @@ are disabled or the daemon stops.
 | --- | --- |
 | FN+P | Cycle performance modes (HyperBoost only on AC) |
 | FN+T | Disable / enable the built-in touchpad on any desktop (re-enabled when shortcuts are turned off or the daemon stops) |
-| FN+B | Cycle keyboard brightness (off, 25, 50, 75, 100 %) |
+| FN+B | Allow a full charge once while the Battery Health Optimizer is on |
 
 Builds from a git checkout, including `./install.sh` and `razer-blade-control-git`,
 carry the commit in their version (for example `1.2.0+git.6f56a27`), while release

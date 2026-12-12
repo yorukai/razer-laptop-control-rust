@@ -27,7 +27,7 @@ const PENDING_SHORTCUT_TIMEOUT: Duration = Duration::from_millis(60);
 pub enum Shortcut {
     Performance,
     Touchpad,
-    Brightness,
+    FullCharge,
 }
 
 #[repr(C)]
@@ -447,7 +447,7 @@ fn shortcut_for_key(code: u16) -> Option<Shortcut> {
     match code {
         25 => Some(Shortcut::Performance), // KEY_P
         20 => Some(Shortcut::Touchpad),    // KEY_T
-        48 => Some(Shortcut::Brightness),  // KEY_B
+        48 => Some(Shortcut::FullCharge),  // KEY_B
         _ => None,
     }
 }

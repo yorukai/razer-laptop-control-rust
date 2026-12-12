@@ -124,6 +124,7 @@ fn read_battery() -> Option<BatteryStatus> {
         plugged_in,
         power_watts: power.map(|microwatts| (microwatts.abs() / 1e6) as f32),
         limit_restored: None,
+        full_charge_once: false,
     })
 }
 
@@ -653,15 +654,18 @@ impl DeviceManager {
     }
 
     pub fn set_bho_handler(&mut self, is_on: bool, threshold: u8) -> bool {
+        // A full charge in progress keeps the firmware limit off; turning the optimizer off ends it.
+        let full_charge = is_on && self.full_charge_once();
         let ok = self
             .get_device()
-            .is_some_and(|laptop| laptop.set_bho(is_on, threshold));
+            .is_some_and(|laptop| laptop.set_bho(is_on && !full_charge, threshold));
         if ok {
             if let Some(config) = self.get_config() {
                 config.battery_health = Some(config::BatteryHealthConfig {
                     enabled: is_on,
                     threshold,
                 });
+                config.full_charge_once = full_charge;
                 if let Err(e) = config.write_to_file() {
                     eprintln!("Error write config {:?}", e);
                 }
@@ -671,12 +675,62 @@ impl DeviceManager {
         ok
     }
 
+    pub fn full_charge_once(&mut self) -> bool {
+        self.get_config()
+            .is_some_and(|config| config.full_charge_once)
+    }
+
+    /// Suspends the charge limit until the battery is full, or ends that early. Only possible
+    /// while the battery health optimizer is on.
+    pub fn set_full_charge_once(&mut self, enabled: bool) -> bool {
+        let Some(wanted) = self.get_config().and_then(|config| config.battery_health) else {
+            return false;
+        };
+        if enabled && !wanted.enabled {
+            return false;
+        }
+        let ok = self
+            .get_device()
+            .is_some_and(|laptop| laptop.set_bho(wanted.enabled && !enabled, wanted.threshold));
+        if !ok {
+            return false;
+        }
+        if let Some(config) = self.get_config() {
+            config.full_charge_once = enabled;
+            if let Err(e) = config.write_to_file() {
+                eprintln!("Error write config {:?}", e);
+            }
+        }
+        info!(
+            "Full charge once {}",
+            if enabled { "started" } else { "ended" }
+        );
+        events::notify(DaemonEvent::BatteryHealthChanged);
+        events::notify(DaemonEvent::BatteryStatusChanged);
+        true
+    }
+
+    /// Turns the charge limit back on once a full charge has finished.
+    pub fn finish_full_charge_once(&mut self) {
+        if !self.full_charge_once() {
+            return;
+        }
+        let full = read_battery().is_some_and(|status| {
+            status.plugged_in && (status.state == ChargeState::Full || status.percentage >= 100)
+        });
+        if full && !self.set_full_charge_once(false) {
+            warn!("Could not turn the charge limit back on after a full charge");
+        }
+    }
+
     /// Writes the saved charge limit back if the firmware reports another one: the EC can come
     /// back from a power cycle with an older limit, which then stops charging below the one shown.
     pub fn restore_bho(&mut self) {
-        let Some(wanted) = self.get_config().and_then(|config| config.battery_health) else {
+        let full_charge = self.full_charge_once();
+        let Some(mut wanted) = self.get_config().and_then(|config| config.battery_health) else {
             return;
         };
+        wanted.enabled &= !full_charge;
         let Some(laptop) = self.get_device() else {
             return;
         };
@@ -705,10 +759,21 @@ impl DeviceManager {
     pub fn battery_status(&self) -> Option<BatteryStatus> {
         let mut status = read_battery()?;
         status.limit_restored = self.last_bho_restore;
+        status.full_charge_once = self
+            .config
+            .as_ref()
+            .is_some_and(|config| config.full_charge_once);
         Some(status)
     }
 
+    /// During a full charge the firmware limit is off on purpose, so the configured one is
+    /// reported and clients do not try to restore it.
     pub fn get_bho_handler(&mut self) -> Option<(bool, u8)> {
+        if self.full_charge_once() {
+            if let Some(wanted) = self.get_config().and_then(|config| config.battery_health) {
+                return Some((wanted.enabled, wanted.threshold));
+            }
+        }
         self.get_device()
             .and_then(|laptop| laptop.get_bho().map(byte_to_bho))
     }
