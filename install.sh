@@ -48,6 +48,7 @@ install() {
         cp razer_control_gui/data/devices/laptops.json /usr/share/razercontrol/
         cp razer_control_gui/data/udev/99-hidraw-permissions.rules /etc/udev/rules.d/
         udevadm control --reload-rules
+        udevadm trigger --name-match=uinput
 EOF
 
     if [ $? -ne 0 ]; then

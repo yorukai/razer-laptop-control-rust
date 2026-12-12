@@ -36,6 +36,7 @@ pub struct DeviceInfo {
     pub can_boost: bool,
     pub has_logo: bool,
     pub has_battery_optimizer: bool,
+    pub has_global_shortcuts: bool,
     /// The lowest and highest manual fan speed the firmware accepts.
     pub fan_range: (i32, i32),
 }
@@ -53,6 +54,7 @@ impl DeviceInfo {
             can_boost: entry.is_some_and(|d| d.can_boost()),
             has_logo: entry.is_some_and(|d| d.has_logo()),
             has_battery_optimizer: daemon::get_bho().is_some(),
+            has_global_shortcuts: entry.is_some_and(|d| d.has_feature("global_shortcuts")),
             fan_range: entry
                 .and_then(|d| Some((i32::from(*d.fan.first()?), i32::from(*d.fan.get(1)?))))
                 .filter(|(lo, hi)| lo < hi)
@@ -176,9 +178,16 @@ pub struct Ctx {
     pub status: Signal<Vec<status::Check>>,
     pub battery_actual: Signal<Option<(bool, u8)>>,
     pub battery_status: Signal<Option<daemon::BatteryStatus>>,
+    pub shortcut_error: Signal<Option<String>>,
 }
 
 impl Ctx {
+    pub fn shortcuts_enabled(&self) -> bool {
+        self.device.get().has_global_shortcuts
+            && self.settings.get().global_shortcuts
+            && self.daemon_ok.get()
+    }
+
     /// Changes the active profile, saves it and pushes the change to the daemon.
     pub fn edit(&self, change: impl FnOnce(&mut Profile), push: impl FnOnce(&Profile) -> bool) {
         let mut ok = true;
@@ -247,7 +256,40 @@ impl Ctx {
                 self.battery_status
                     .set_if_changed(daemon::get_battery_status());
             }
+            daemon::Event::Changed(DaemonEvent::ShortcutsStateChanged) => {
+                self.sync_active_profile_power();
+            }
         }
+    }
+
+    fn sync_active_profile_power(&self) {
+        let plugged = self.plugged.get_untracked();
+        let ac = daemon::ac_index(plugged);
+        let mode = daemon::get_power(ac);
+        let fan_rpm = daemon::get_fan_rpm(ac);
+        let brightness = daemon::get_brightness(ac);
+        self.store.update(|store| {
+            let power = store.active_profile_mut().power_mut(plugged);
+            if let Some(state) = mode {
+                power.mode = state.mode;
+                power.cpu_boost = state.cpu;
+                power.gpu_boost = state.gpu;
+            }
+            if let Some(rpm) = fan_rpm {
+                power.fan_enabled = rpm > 0;
+                if rpm > 0 {
+                    power.fan_rpm = rpm;
+                }
+            }
+            if let Some(value) = brightness {
+                power.brightness = value;
+                if value > 0 {
+                    power.brightness_saved = value;
+                }
+            }
+            let _ = store.save();
+        });
+        crate::tray::refresh();
     }
 
     fn refresh_pad(&self) {
@@ -334,6 +376,7 @@ fn Shell(state: AppState) -> Element {
         status: use_signal(Vec::new),
         battery_actual: use_signal(|| None),
         battery_status: use_signal(|| None),
+        shortcut_error: use_signal(|| None),
     };
     provide_context(ctx.clone());
     CURRENT.with(|c| *c.borrow_mut() = Some(ctx.clone()));

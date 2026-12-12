@@ -18,6 +18,8 @@ pub struct AppSettings {
     pub fahrenheit: bool,
     /// Show fan speeds as a percentage of the pad range instead of rpm.
     pub fan_percent: bool,
+    /// Enable system-wide FN shortcuts handled by the daemon.
+    pub global_shortcuts: bool,
     /// The primary color of the UI.
     pub accent: [u8; 3],
     pub custom_colors: Vec<[u8; 3]>,
@@ -29,6 +31,7 @@ impl Default for AppSettings {
             always_show_hyperboost: false,
             fahrenheit: false,
             fan_percent: false,
+            global_shortcuts: false,
             accent: crate::ui::theme::DEFAULT_ACCENT,
             custom_colors: Vec::new(),
         }

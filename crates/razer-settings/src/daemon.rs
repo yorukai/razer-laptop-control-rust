@@ -147,6 +147,18 @@ pub fn set_brightness(ac: usize, val: u8) -> bool {
     )
 }
 
+pub fn set_global_shortcuts(enabled: bool) -> Result<(), String> {
+    match comms::request(DaemonCommand::SetGlobalShortcuts { enabled }) {
+        Ok(DaemonResponse::SetGlobalShortcuts { result: true, .. }) => Ok(()),
+        Ok(DaemonResponse::SetGlobalShortcuts {
+            result: false,
+            error,
+        }) => Err(error.unwrap_or_else(|| "The daemon could not update global shortcuts.".into())),
+        Err(error) => Err(format!("{error:?}")),
+        _ => Err("The daemon returned an unexpected response.".into()),
+    }
+}
+
 pub fn get_logo(ac: usize) -> Option<u8> {
     match send(DaemonCommand::GetLogoLedState { ac })? {
         DaemonResponse::GetLogoLedState { logo_state } => Some(logo_state),

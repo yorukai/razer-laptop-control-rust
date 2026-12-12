@@ -33,9 +33,6 @@ pub fn Card(width: f64, children: Element) -> Element {
     }
 }
 
-/// The FN shortcuts are not wired up on Linux, so their hints stay hidden.
-const SHOW_KEY_HINTS: bool = false;
-
 /// A key cap such as the "FN" and "P" of the shortcut hint.
 pub fn key_cap(label: &str) -> Element {
     rsx! {
@@ -46,9 +43,6 @@ pub fn key_cap(label: &str) -> Element {
 }
 
 pub fn key_hint(first: &str, second: &str) -> Element {
-    if !SHOW_KEY_HINTS {
-        return rsx! { Border {} };
-    }
     rsx! {
         StackPanel { orientation: Orientation::Horizontal, spacing: 8.0, vertical_alignment: VerticalAlignment::Center,
             {key_cap(first)}

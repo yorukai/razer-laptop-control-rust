@@ -90,6 +90,9 @@ pub struct Configuration {
     /// None until a client sets it, so the limit stored in the firmware is left alone.
     #[serde(default)]
     pub battery_health: Option<BatteryHealthConfig>,
+    /// Whether FN global shortcuts are enabled for the supported Blade 16 keyboard.
+    #[serde(default)]
+    pub global_shortcuts: bool,
 }
 
 impl Configuration {
@@ -103,6 +106,7 @@ impl Configuration {
             standard_effect_params: vec![],
             cooling_pad: CoolingPadConfig::new(),
             battery_health: None,
+            global_shortcuts: false,
         }
     }
 

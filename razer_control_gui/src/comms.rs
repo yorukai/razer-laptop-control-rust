@@ -73,6 +73,9 @@ pub enum DaemonCommand {
     SetEnableLightControl {
         enable: bool,
     },
+    SetGlobalShortcuts {
+        enabled: bool,
+    },
     GetEnableLightControl,
     GetDeviceName,
     GetCoolingPadState,
@@ -160,6 +163,10 @@ pub enum DaemonResponse {
     SetEnableLightControl {
         result: bool,
     },
+    SetGlobalShortcuts {
+        result: bool,
+        error: Option<String>,
+    },
     GetEnableLightControl {
         enabled: bool,
     },
@@ -226,6 +233,8 @@ pub enum DaemonEvent {
     BatteryHealthChanged,
     /// The battery level, charging state or power source changed.
     BatteryStatusChanged,
+    /// A global shortcut changed the active power, fan, brightness or lighting state.
+    ShortcutsStateChanged,
 }
 
 pub fn bind() -> Option<UnixStream> {
@@ -261,7 +270,7 @@ pub fn create() -> Option<UnixListener> {
 /// Starts every message, so a client or daemon of another version is rejected instead of misread.
 const MAGIC: [u8; 4] = *b"RZLC";
 /// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
-const PROTOCOL_VERSION: u32 = 4;
+const PROTOCOL_VERSION: u32 = 5;
 const MAX_MESSAGE_LEN: usize = 64 * 1024;
 const HEADER_LEN: usize = 12;
 /// How long a client waits for the daemon before giving up.

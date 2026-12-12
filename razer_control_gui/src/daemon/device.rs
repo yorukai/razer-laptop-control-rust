@@ -265,6 +265,30 @@ impl DeviceManager {
         false
     }
 
+    pub fn global_shortcuts_enabled(&mut self) -> bool {
+        self.get_config()
+            .is_some_and(|config| config.global_shortcuts)
+    }
+
+    pub fn set_global_shortcuts_enabled(&mut self, enabled: bool) -> io::Result<()> {
+        let config = self
+            .get_config()
+            .ok_or_else(|| io::Error::other("daemon configuration is unavailable"))?;
+        config.global_shortcuts = enabled;
+        config.write_to_file()
+    }
+
+    /// Driver mode makes the firmware light the host shortcut keys (R, T, P, B) while FN is
+    /// held; standalone mode is the firmware default.
+    pub fn set_keyboard_driver_mode(&mut self, enabled: bool) -> bool {
+        self.get_device()
+            .is_some_and(|laptop| laptop.set_device_mode(if enabled { 0x03 } else { 0x00 }))
+    }
+
+    pub fn active_ac_index(&mut self) -> usize {
+        self.get_device().map_or(0, |laptop| laptop.get_ac_state())
+    }
+
     fn remove_watch(
         &mut self,
         proxy_idle: &dyn dbus_mutter_idlemonitor::OrgGnomeMutterIdleMonitor,
@@ -337,6 +361,9 @@ impl DeviceManager {
     /// their state while asleep.
     pub fn restore_after_resume(&mut self) {
         self.set_ac_state_get();
+        if self.global_shortcuts_enabled() {
+            self.set_keyboard_driver_mode(true);
+        }
         self.restore_light();
         self.restore_standard_effect();
         self.restore_bho();
@@ -1330,17 +1357,29 @@ impl RazerLaptop {
         self.device.send_report(report).is_some()
     }
 
-    pub fn set_custom_frame_data(&mut self, row: u8, data: Vec<u8>) {
-        // if data.len() == kbd::board::KEYS_PER_ROW {
-        if data.len() == 45 {
-            let mut report: RazerPacket = RazerPacket::new(0x03, 0x0b, 0x34);
-            report.args[0] = 0xff;
-            report.args[1] = row;
-            report.args[2] = 0x00; // start col
-            report.args[3] = 0x0f; // end col
-            report.args[7..7 + data.len()].copy_from_slice(&data);
-            self.device.send_report(report);
+    pub fn set_custom_frame_data(&mut self, row: u8, mut data: Vec<u8>) -> bool {
+        if row >= 6 || !matches!(data.len(), 45 | 48) {
+            return false;
         }
+        // Legacy effects store 15 columns; extend their final colour to the 16th LED.
+        if data.len() == 45 {
+            let last = [data[42], data[43], data[44]];
+            data.extend_from_slice(&last);
+        }
+        let mut report = RazerPacket::new(0x03, 0x0b, 0x46);
+        report.args[0] = 0xff;
+        report.args[1] = row;
+        report.args[2] = 0x00;
+        report.args[3] = (data.len() / 3 - 1) as u8;
+        report.args[4..4 + data.len()].copy_from_slice(&data);
+        self.device.send_report(report).is_some()
+    }
+
+    pub fn set_device_mode(&mut self, mode: u8) -> bool {
+        let mut report = RazerPacket::new(0x00, 0x04, 0x02);
+        report.args[0] = mode;
+        report.args[1] = 0x00;
+        self.device.send_report(report).is_some()
     }
 
     pub fn set_custom_frame(&mut self) -> bool {

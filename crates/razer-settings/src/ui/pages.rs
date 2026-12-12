@@ -106,6 +106,7 @@ fn Performance() -> Element {
     let fan_available = power.fan_control_available();
     let manual = power.fan_enabled;
     let fan_range = ctx.device.get().fan_range;
+    let shortcuts_enabled = ctx.shortcuts_enabled();
     let cpu_levels: &[&str] = if ctx.device.get().can_boost {
         &BOOSTS
     } else {
@@ -114,7 +115,7 @@ fn Performance() -> Element {
 
     rsx! {
         Card { width: WIDTH,
-            {heading_with_hint("Performance Modes", Some(("FN", "P")))}
+            {heading_with_hint("Performance Modes", shortcuts_enabled.then_some(("FN", "P")))}
             {ac_tabs(plugged, move |on| tabs_ctx.plugged.set(on))}
             Grid { column_definitions: "*,*", row_definitions: "Auto,Auto", column_spacing: 12.0, row_spacing: 12.0,
                 {mode_button(&ctx, plugged, mode, "Balanced", &icons::gauge(), 0)}
@@ -185,6 +186,7 @@ fn Lighting() -> Element {
     let profile = store.active_profile();
     let power = profile.power(plugged).clone();
     let keyboard = profile.keyboard.clone();
+    let shortcuts_enabled = ctx.shortcuts_enabled();
 
     let tabs_ctx = ctx.clone();
     let switch_ctx = ctx.clone();
@@ -207,14 +209,19 @@ fn Lighting() -> Element {
             Card { width: WIDTH,
                 {section_title("System Lighting")}
                 {ac_tabs(plugged, move |v| tabs_ctx.plugged.set(v))}
-                {toggle_title("Brightness", on, true, move |value| {
-                    let plugged = switch_ctx.plugged.get_untracked();
-                    if (switch_ctx.store.get_untracked().active_profile().power(plugged).brightness > 0) == value { return; }
-                    switch_ctx.edit(
-                        |p| { let power = p.power_mut(plugged); power.brightness = if value { power.brightness_saved.max(5) } else { 0 }; },
-                        |p| p.apply_power(plugged),
-                    );
-                })}
+                Grid { column_definitions: "*,Auto",
+                    {toggle_title("Brightness", on, true, move |value| {
+                        let plugged = switch_ctx.plugged.get_untracked();
+                        if (switch_ctx.store.get_untracked().active_profile().power(plugged).brightness > 0) == value { return; }
+                        switch_ctx.edit(
+                            |p| { let power = p.power_mut(plugged); power.brightness = if value { power.brightness_saved.max(5) } else { 0 }; },
+                            |p| p.apply_power(plugged),
+                        );
+                    })}
+                    if shortcuts_enabled {
+                        Border { Grid.column: 1, {key_hint("FN", "B")} }
+                    }
+                }
                 Border { margin: (0.0, 24.0, 0.0, 18.0),
                     {badge_slider(i32::from(power.brightness), 0, 100, 5, "OFF", "BRIGHT", move |value| {
                         let value = value as u8;
@@ -445,6 +452,8 @@ fn SettingsApp() -> Element {
     let hyper_ctx = ctx.clone();
     let apply_ctx = ctx.clone();
     let reset_accent_ctx = ctx.clone();
+    let shortcuts_ctx = ctx.clone();
+    let shortcut_error = ctx.shortcut_error.get();
 
     rsx! {
         StackPanel {
@@ -472,6 +481,28 @@ fn SettingsApp() -> Element {
                             }
                         }
                     })}
+                }
+            }
+            if ctx.device.get().has_global_shortcuts {
+                Card { width: WIDTH,
+                    {section_title("Global shortcuts")}
+                    StackPanel { margin: (0.0, 12.0, 0.0, 0.0), spacing: 8.0,
+                        {checkbox("Enable FN shortcuts", Some("FN+P cycles performance modes, FN+T disables or enables the built-in touchpad and FN+B changes keyboard brightness. While enabled, the keyboard runs in driver mode, so holding FN also lights R, T, P and B. The Razer keyboard is grabbed while enabled; other keys are passed through."), app.global_shortcuts, move |on| {
+                            match daemon::set_global_shortcuts(on) {
+                                Ok(()) => {
+                                    shortcuts_ctx.settings.update(|s| {
+                                        s.global_shortcuts = on;
+                                        let _ = s.save();
+                                    });
+                                    shortcuts_ctx.shortcut_error.set(None);
+                                }
+                                Err(error) => shortcuts_ctx.shortcut_error.set(Some(error)),
+                            }
+                        })}
+                        if let Some(error) = shortcut_error {
+                            {dim_text(format!("Shortcut setting failed: {error}"), 13.0)}
+                        }
+                    }
                 }
             }
             Card { width: WIDTH,

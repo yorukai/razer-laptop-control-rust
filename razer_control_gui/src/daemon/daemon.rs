@@ -17,13 +17,16 @@ mod device;
 mod events;
 mod kbd;
 mod sensors;
+mod shortcuts;
 
 use dbus_generated::*;
 use device::DeviceManager;
 use kbd::{Effect, EffectManager};
+use shortcuts::{Shortcut, Task as ShortcutTask};
 
 static EFFECT_MANAGER: LazyLock<Mutex<EffectManager>> = LazyLock::new(init_effect_manager);
 static DEV_MANAGER: LazyLock<Mutex<DeviceManager>> = LazyLock::new(init_dev_manager);
+static SHORTCUT_TASK: LazyLock<Mutex<Option<ShortcutTask>>> = LazyLock::new(|| Mutex::new(None));
 
 fn init_effect_manager() -> Mutex<EffectManager> {
     Mutex::new(EffectManager::new())
@@ -97,6 +100,12 @@ fn main() {
             }
         }
     }
+    if dev_manager().global_shortcuts_enabled() {
+        if let Err(error) = set_global_shortcuts(true) {
+            error!("Could not restore global shortcuts at startup: {error}");
+            let _ = dev_manager().set_global_shortcuts_enabled(false);
+        }
+    }
 
     start_keyboard_animator_task();
     start_cooling_pad_monitor_task();
@@ -114,6 +123,95 @@ fn main() {
         std::process::exit(1);
     }
     clean_thread.join().unwrap();
+}
+
+fn set_global_shortcuts(enabled: bool) -> Result<(), String> {
+    if enabled {
+        let mut current = SHORTCUT_TASK
+            .lock()
+            .map_err(|_| "shortcut manager lock was poisoned".to_string())?;
+        if current.as_ref().is_some_and(|task| !task.is_finished()) {
+            dev_manager()
+                .set_global_shortcuts_enabled(true)
+                .map_err(|error| error.to_string())?;
+            return Ok(());
+        }
+        if let Some(mut old) = current.take() {
+            old.stop();
+        }
+        dev_manager()
+            .set_global_shortcuts_enabled(true)
+            .map_err(|error| error.to_string())?;
+        match ShortcutTask::start(on_shortcut) {
+            Ok(task) => {
+                *current = Some(task);
+                if !dev_manager().set_keyboard_driver_mode(true) {
+                    warn!("Could not switch the keyboard to driver mode");
+                }
+                Ok(())
+            }
+            Err(error) => {
+                let _ = dev_manager().set_global_shortcuts_enabled(false);
+                Err(error)
+            }
+        }
+    } else {
+        dev_manager()
+            .set_global_shortcuts_enabled(false)
+            .map_err(|error| error.to_string())?;
+        stop_shortcut_task()
+    }
+}
+
+fn stop_shortcut_task() -> Result<(), String> {
+    let task = SHORTCUT_TASK
+        .lock()
+        .map_err(|_| "shortcut manager lock was poisoned".to_string())?
+        .take();
+    if let Some(mut task) = task {
+        task.stop();
+        if !dev_manager().set_keyboard_driver_mode(false) {
+            warn!("Could not restore the keyboard's standalone mode");
+        }
+    }
+    Ok(())
+}
+
+fn on_shortcut(shortcut: Shortcut) {
+    let mut device = dev_manager();
+    let ac = device.active_ac_index().min(1);
+    let result = match shortcut {
+        Shortcut::Performance => {
+            let current = device.get_power_mode(ac);
+            let cpu = device.get_cpu_boost(ac);
+            let gpu = device.get_gpu_boost(ac);
+            let mut modes = vec![0, 3, 1, 4];
+            if ac == 1 {
+                modes.push(7);
+            }
+            let next = modes
+                .iter()
+                .position(|mode| *mode == current)
+                .map_or(modes[0], |index| modes[(index + 1) % modes.len()]);
+            device.set_power_mode(ac, next, cpu, gpu)
+        }
+        Shortcut::Brightness => {
+            let current = device.get_brightness(ac);
+            let levels = [0, 25, 50, 75, 100];
+            let next = levels
+                .iter()
+                .position(|level| *level == current)
+                .map_or(levels[0], |index| levels[(index + 1) % levels.len()]);
+            device.set_brightness(ac, next)
+        }
+        // The input worker grabs or releases the touchpad itself.
+        Shortcut::Touchpad => return,
+    };
+    if result {
+        events::notify(service::comms::DaemonEvent::ShortcutsStateChanged);
+    } else {
+        warn!("FN shortcut did not apply: {shortcut:?}");
+    }
 }
 
 /// Installs a custom panic hook to perform cleanup when the daemon crashes
@@ -358,6 +456,9 @@ pub fn start_shutdown_task() -> JoinHandle<()> {
 
         // If we reach this point, we have a signal and it is time to exit
         println!("Received signal, cleaning up");
+        if let Err(error) = stop_shortcut_task() {
+            error!("Could not stop global shortcuts: {error}");
+        }
         let json = effect_manager().save();
         if let Err(error) = config::Configuration::write_effects_save(json) {
             error!("Error writing config {}", error);
@@ -403,6 +504,16 @@ fn handle_data(mut stream: UnixStream) {
 }
 
 pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::DaemonResponse> {
+    let cmd = match cmd {
+        comms::DaemonCommand::SetGlobalShortcuts { enabled } => {
+            let result = set_global_shortcuts(enabled);
+            return Some(comms::DaemonResponse::SetGlobalShortcuts {
+                result: result.is_ok(),
+                error: result.err(),
+            });
+        }
+        cmd => cmd,
+    };
     let mut d = dev_manager();
     match cmd {
         comms::DaemonCommand::SetPowerMode { ac, pwr, cpu, gpu } => {
@@ -539,6 +650,7 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
                 result: d.set_light_control(enable),
             })
         }
+        comms::DaemonCommand::SetGlobalShortcuts { .. } => unreachable!(),
         comms::DaemonCommand::GetEnableLightControl => {
             Some(comms::DaemonResponse::GetEnableLightControl {
                 enabled: d.get_light_control(),

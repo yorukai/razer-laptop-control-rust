@@ -1763,6 +1763,7 @@ dependencies = [
  "dbus",
  "env_logger",
  "hidapi",
+ "libc",
  "log",
  "razer-laptop",
  "serde",

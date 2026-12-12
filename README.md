@@ -23,6 +23,7 @@
 | --- | --- |
 | Performance | Balanced, Silent, Custom (CPU/GPU levels) and HyperBoost (power mode 7, on AC with a cooling pad) |
 | Fans | Auto or manual RPM per power state; each cooling pad preset (Low / Medium / High) remembers its own speed |
+| FN shortcuts | Optional global FN+P/T/B shortcuts on the Blade 16 (2024); normal keyboard input is passed through |
 | Smart Fan Curve | Drag-and-drop curve editor for the Razer Laptop Cooling Pad with an RPM / % toggle |
 | Lighting | Brightness, logo mode, static / breathing / spectrum effects, preset and custom colours |
 | Battery Health Optimizer | Fixed charge-limit steps (50 - 80 %), kept in the firmware after restarts |
@@ -91,6 +92,7 @@ sudo install -Dm644 logo.svg /usr/share/icons/hicolor/scalable/apps/bladecontrol
 sudo install -Dm644 razer-settings.desktop /usr/share/applications/razer-settings.desktop
 
 sudo udevadm control --reload-rules
+sudo udevadm trigger --name-match=uinput
 systemctl --user enable --now razercontrol
 ```
 
@@ -112,6 +114,22 @@ cd razer-laptop-control-rust
 
 `./install.sh uninstall` removes everything again. The daemon runs as a
 `systemd` user service (an unmaintained OpenRC script is included).
+
+Global FN shortcuts are opt-in under Settings → App → Global shortcuts. While enabled,
+BladeControl temporarily grabs the built-in Razer keyboard and forwards normal keys through
+a virtual keyboard. The udev rule grants the active desktop user access to `/dev/uinput`;
+systems without `uaccess` may require the daemon user to be in the `input` group. The
+feature currently supports the Razer Blade 16 (2024) only.
+Shortcut hints are shown beside the corresponding laptop controls when global shortcuts are
+enabled. While they are enabled the keyboard runs in driver mode (like with Synapse), so the
+firmware also lights R, T, P and B while FN is held; it returns to standalone mode when they
+are disabled or the daemon stops.
+
+| Shortcut | Action |
+| --- | --- |
+| FN+P | Cycle performance modes (HyperBoost only on AC) |
+| FN+T | Disable / enable the built-in touchpad on any desktop (re-enabled when shortcuts are turned off or the daemon stops) |
+| FN+B | Cycle keyboard brightness (off, 25, 50, 75, 100 %) |
 
 Builds from a git checkout, including `./install.sh` and `razer-blade-control-git`,
 carry the commit in their version (for example `1.2.0+git.6f56a27`), while release

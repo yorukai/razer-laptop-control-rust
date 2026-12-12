@@ -278,7 +278,6 @@ pub fn PadFanCard() -> Element {
                         })}
                     }
                     Border { Grid.column: 1, {reset_button} }
-                    Border { Grid.column: 2, horizontal_alignment: HorizontalAlignment::Right, {key_hint("FN", "F")} }
                 }
                 Grid { column_definitions: "Auto,*", column_spacing: 14.0,
                     {curve_chart(&ctx, *power.curve(), curve_drag, hover, active)}
@@ -316,7 +315,6 @@ pub fn PadFanCard() -> Element {
                         })}
                     }
                     Border { Grid.column: 1, {reset_button} }
-                    Border { Grid.column: 2, horizontal_alignment: HorizontalAlignment::Right, {key_hint("FN", "F")} }
                 }
                 {fan_slider(slide, (FAN_MIN_RPM, FAN_MAX_RPM), power.fan_rpm.clamp(lo, hi), lo, hi, active, move |rpm| {
                     if slide_ctx.store.get_untracked().active_profile().cooling_pad.fan_rpm == rpm { return; }
