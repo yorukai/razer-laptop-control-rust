@@ -163,13 +163,27 @@ fn Performance() -> Element {
     }
 }
 
+/// The height of a dropdown row's content; the theme adds 12 px of padding.
+const COMBO_ROW_CONTENT: f64 = 20.0;
+/// Like Synapse, a dropdown shows at most seven rows and scrolls the rest.
+const COMBO_VISIBLE_ROWS: f64 = 7.0;
+/// The popup's content margin (4 + 4) and border (1 + 1).
+const COMBO_POPUP_CHROME: f64 = 10.0;
+
 fn combo(selected: i32, items: Vec<String>, on_select: impl Fn(usize) + 'static) -> Element {
     let items: Vec<Element> = items
         .into_iter()
-        .map(|item| Element::Text(item.into()))
+        .map(|item| {
+            rsx! {
+                Border { height: COMBO_ROW_CONTENT,
+                    TextBlock { text: item, vertical_alignment: VerticalAlignment::Center }
+                }
+            }
+        })
         .collect();
+    let max_height = COMBO_VISIBLE_ROWS * (COMBO_ROW_CONTENT + 12.0) + COMBO_POPUP_CHROME;
     rsx! {
-        ComboBox { min_width: 220.0, selected_index: selected,
+        ComboBox { min_width: 220.0, selected_index: selected, max_drop_down_height: max_height,
             on_changed(SelectingItemsControl::selected_index_property(), move |index: &i32| {
                 if *index >= 0 { on_select(*index as usize) }
             }),
