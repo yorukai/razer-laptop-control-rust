@@ -122,7 +122,8 @@ systems without `uaccess` may require the daemon user to be in the `input` group
 feature currently supports the Razer Blade 16 (2024) only.
 Shortcut hints are shown beside the corresponding laptop controls when global shortcuts are
 enabled. While they are enabled the keyboard runs in driver mode (like with Synapse), so the
-firmware also lights R, T, P and B while FN is held (it has no light for F); it returns to standalone mode when they
+firmware also lights R, T and P while FN is held, F while the cooling pad is connected and B while the
+Battery Health Optimizer is on; it returns to standalone mode when they
 are disabled or the daemon stops.
 
 | Shortcut | Action |

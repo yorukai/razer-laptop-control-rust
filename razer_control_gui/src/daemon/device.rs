@@ -282,8 +282,22 @@ impl DeviceManager {
     /// Driver mode makes the firmware light the host shortcut keys (R, T, P, B) while FN is
     /// held; standalone mode is the firmware default.
     pub fn set_keyboard_driver_mode(&mut self, enabled: bool) -> bool {
-        self.get_device()
-            .is_some_and(|laptop| laptop.set_device_mode(if enabled { 0x03 } else { 0x00 }))
+        let ok = self
+            .get_device()
+            .is_some_and(|laptop| laptop.set_device_mode(if enabled { 0x03 } else { 0x00 }));
+        self.report_cooling_pad_to_keyboard();
+        ok
+    }
+
+    /// Tells the keyboard firmware whether the cooling pad is connected, as Synapse does; it
+    /// then also lights F (the pad fan shortcut) while FN is held.
+    fn report_cooling_pad_to_keyboard(&mut self) {
+        let connected = self.cooling_pad.is_some();
+        if let Some(laptop) = self.get_device() {
+            if !laptop.set_accessory(connected, CoolingPad::PRODUCT_ID) {
+                debug!("The keyboard did not accept the cooling pad state");
+            }
+        }
     }
 
     pub fn active_ac_index(&mut self) -> usize {
@@ -371,6 +385,7 @@ impl DeviceManager {
         // Drop the handle so refresh_cooling_pad reopens the pad and restores its settings.
         self.cooling_pad = None;
         self.refresh_cooling_pad();
+        self.report_cooling_pad_to_keyboard();
     }
 
     pub fn restore_standard_effect(&mut self) {
@@ -818,12 +833,14 @@ impl DeviceManager {
                 self.cooling_pad = Some(cooling_pad);
                 info!("Cooling pad connected on interface {}", interface_number);
                 self.restore_cooling_pad();
+                self.report_cooling_pad_to_keyboard();
                 events::notify(DaemonEvent::CoolingPadChanged);
             }
             (Some(_), None) => {
                 self.cooling_pad = None;
                 self.cooling_pad_restore_pending = false;
                 info!("Cooling pad disconnected");
+                self.report_cooling_pad_to_keyboard();
                 events::notify(DaemonEvent::CoolingPadChanged);
             }
             (None, None) => {}
@@ -1500,6 +1517,16 @@ impl RazerLaptop {
         let mut report = RazerPacket::new(0x00, 0x04, 0x02);
         report.args[0] = mode;
         report.args[1] = 0x00;
+        self.device.send_report(report).is_some()
+    }
+
+    /// Reports a connected accessory (the cooling pad) to the keyboard firmware:
+    /// `00 58 [1, connected, pid high, pid low]`.
+    pub fn set_accessory(&mut self, connected: bool, product_id: u16) -> bool {
+        let mut report = RazerPacket::new(0x00, 0x58, 0x50);
+        report.args[0] = 0x01;
+        report.args[1] = u8::from(connected);
+        report.args[2..4].copy_from_slice(&product_id.to_be_bytes());
         self.device.send_report(report).is_some()
     }
 

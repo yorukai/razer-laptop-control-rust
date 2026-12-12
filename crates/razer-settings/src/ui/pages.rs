@@ -508,7 +508,7 @@ fn SettingsApp() -> Element {
                 Card { width: WIDTH,
                     {section_title("Global shortcuts")}
                     StackPanel { margin: (0.0, 12.0, 0.0, 0.0), spacing: 8.0,
-                        {checkbox("Enable FN shortcuts", Some("FN+P cycles performance modes, FN+F cycles the cooling pad fan presets, FN+T disables or enables the built-in touchpad and FN+B lets the battery charge fully once (with the Battery Health Optimizer on). While enabled, the keyboard runs in driver mode, so holding FN also lights R, T, P and B. The Razer keyboard is grabbed while enabled; other keys are passed through."), app.global_shortcuts, move |on| {
+                        {checkbox("Enable FN shortcuts", Some("FN+P cycles performance modes, FN+F cycles the cooling pad fan presets, FN+T disables or enables the built-in touchpad and FN+B lets the battery charge fully once (with the Battery Health Optimizer on). While enabled, the keyboard runs in driver mode, so holding FN also lights R, T and P, F with the cooling pad connected and B with the Battery Health Optimizer on. The Razer keyboard is grabbed while enabled; other keys are passed through."), app.global_shortcuts, move |on| {
                             match daemon::set_global_shortcuts(on) {
                                 Ok(()) => {
                                     shortcuts_ctx.settings.update(|s| {
