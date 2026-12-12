@@ -111,7 +111,7 @@ fn main() {
     start_cooling_pad_monitor_task();
     start_screensaver_monitor_task();
     start_battery_monitor_task();
-    start_full_charge_task();
+    start_battery_watch_task();
     shortcuts::start_key_listener();
     let clean_thread = start_shutdown_task();
 
@@ -252,11 +252,30 @@ pub fn start_keyboard_animator_task() -> JoinHandle<()> {
     })
 }
 
-/// Turns the charge limit back on once a full charge has finished, also without UPower.
-fn start_full_charge_task() -> JoinHandle<()> {
-    thread::spawn(|| loop {
-        dev_manager().finish_full_charge_once();
-        thread::sleep(std::time::Duration::from_secs(15));
+/// Watches the battery in sysfs. UPower polls rarely and misses changes such as the firmware
+/// stopping at the charge limit, which left clients showing an old state. Also turns the charge
+/// limit back on once a full charge has finished.
+fn start_battery_watch_task() -> JoinHandle<()> {
+    thread::spawn(|| {
+        let mut last = None;
+        loop {
+            let current = device::read_battery().map(|status| {
+                (
+                    status.percentage,
+                    status.state,
+                    status.plugged_in,
+                    status.power_watts.map(|watts| watts.round() as i32),
+                )
+            });
+            if current != last {
+                if last.is_some() {
+                    events::notify(comms::DaemonEvent::BatteryStatusChanged);
+                }
+                last = current;
+            }
+            dev_manager().finish_full_charge_once();
+            thread::sleep(time::Duration::from_secs(3));
+        }
     })
 }
 

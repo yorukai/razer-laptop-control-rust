@@ -87,7 +87,7 @@ pub fn ac_online() -> Option<bool> {
 
 /// The laptop battery from sysfs. Batteries of other devices, like a wireless mouse, have the
 /// scope "Device".
-fn read_battery() -> Option<BatteryStatus> {
+pub fn read_battery() -> Option<BatteryStatus> {
     let read = |path: &std::path::Path, name: &str| {
         std::fs::read_to_string(path.join(name))
             .ok()
