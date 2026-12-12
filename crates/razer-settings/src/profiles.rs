@@ -228,7 +228,7 @@ impl EffectKind {
     /// A short explanation for effects that depend on more than colours.
     pub fn note(self) -> Option<&'static str> {
         match self {
-            EffectKind::AudioMeter => Some("Shows the level of the default audio output. Needs parec (PulseAudio or PipeWire-Pulse)."),
+            EffectKind::AudioMeter => Some("An equalizer of the default audio output, bass on the left. Needs parec (PulseAudio or PipeWire-Pulse)."),
             EffectKind::Reactive | EffectKind::Ripple => Some("Lights up from the keys you press."),
             _ => None,
         }

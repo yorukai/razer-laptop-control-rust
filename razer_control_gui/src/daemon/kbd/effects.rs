@@ -666,14 +666,24 @@ animated_effect!(Ripple, "Ripple");
 
 ///
 /// AUDIO METER
-/// The sound level of the default output, scrolling across the keyboard as bars
+/// An equalizer of the default output: one frequency band per column, bass on the left
 ///
 pub struct AudioMeter {
     kbd: board::KeyboardData,
     args: Vec<u8>,
     capture: audio::Capture,
-    history: [f32; COLS],
+    /// The shown level (0 - 1) of each band, which falls back slowly.
+    levels: [f32; COLS],
 }
+
+/// The lowest and highest band centre in Hz; the bands are spaced evenly in octaves.
+const METER_LOW_HZ: f32 = 50.0;
+const METER_HIGH_HZ: f32 = 7000.0;
+/// The quietest level that still lights a key, and the level that fills a column, in dB.
+const METER_FLOOR_DB: f32 = -60.0;
+const METER_CEILING_DB: f32 = -10.0;
+/// How much a bar falls per frame, so it does not flicker.
+const METER_FALL: f32 = 0.12;
 
 impl AudioMeter {
     fn new(args: &[u8]) -> Option<Self> {
@@ -681,15 +691,20 @@ impl AudioMeter {
             kbd: board::KeyboardData::new(),
             args: no_args(args)?,
             capture: audio::Capture::start()?,
-            history: [0.0; COLS],
+            levels: [0.0; COLS],
         })
     }
 
     fn render(&mut self) {
-        self.history.rotate_left(1);
-        // Quiet sound still shows: the level is a square root of the peak.
-        self.history[COLS - 1] = self.capture.take_peak().sqrt();
-        for (col, level) in self.history.iter().enumerate() {
+        let amplitudes = band_amplitudes(&self.capture.recent());
+        for (shown, amplitude) in self.levels.iter_mut().zip(amplitudes) {
+            // Wider bands collect more bins, which evens out music's weaker treble.
+            let db = 20.0 * amplitude.max(1e-6).log10();
+            let level =
+                ((db - METER_FLOOR_DB) / (METER_CEILING_DB - METER_FLOOR_DB)).clamp(0.0, 1.0);
+            *shown = level.max(*shown - METER_FALL);
+        }
+        for (col, level) in self.levels.iter().enumerate() {
             let lit = level * ROWS as f32;
             for row in 0..ROWS {
                 let height = (ROWS - row) as f32;
@@ -708,17 +723,89 @@ impl AudioMeter {
 }
 animated_effect!(AudioMeter, "Audio Meter");
 
+/// The amplitude (0 - 1) of each column's frequency band. The bands are spaced evenly in
+/// octaves; each covers the bins up to the midpoints to its neighbours.
+fn band_amplitudes(samples: &[f32]) -> [f32; COLS] {
+    let mut bands = [0.0; COLS];
+    let count = samples.len();
+    if count < 2 || !count.is_power_of_two() {
+        return bands;
+    }
+    let mut re: Vec<f32> = samples
+        .iter()
+        .enumerate()
+        .map(|(index, sample)| {
+            sample * (0.5 - 0.5 * (TAU * index as f32 / (count - 1) as f32).cos())
+        })
+        .collect();
+    let mut im = vec![0.0; count];
+    fft(&mut re, &mut im);
+    let bin_hz = audio::RATE as f32 / count as f32;
+    let centre =
+        |col: f32| METER_LOW_HZ * (METER_HIGH_HZ / METER_LOW_HZ).powf(col / (COLS as f32 - 1.0));
+    for (col, band) in bands.iter_mut().enumerate() {
+        let low = centre(col as f32 - 0.5) / bin_hz;
+        let high = centre(col as f32 + 0.5) / bin_hz;
+        let first = (low.ceil() as usize).max(1);
+        let last = (high.floor() as usize).clamp(first, count / 2 - 1);
+        let power: f32 = (first..=last)
+            .map(|bin| re[bin] * re[bin] + im[bin] * im[bin])
+            .sum();
+        // A full-scale sine reaches N / 4 through the Hann window.
+        *band = power.sqrt() / (count as f32 / 4.0);
+    }
+    bands
+}
+
+/// An in-place radix-2 FFT; the length must be a power of two.
+fn fft(re: &mut [f32], im: &mut [f32]) {
+    let count = re.len();
+    let mut j = 0;
+    for i in 1..count {
+        let mut bit = count >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j |= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    let mut length = 2;
+    while length <= count {
+        let angle = -TAU / length as f32;
+        for start in (0..count).step_by(length) {
+            for k in 0..length / 2 {
+                let (sin, cos) = (angle * k as f32).sin_cos();
+                let (a, b) = (start + k, start + k + length / 2);
+                let (tr, ti) = (re[b] * cos - im[b] * sin, re[b] * sin + im[b] * cos);
+                re[b] = re[a] - tr;
+                im[b] = im[a] - ti;
+                re[a] += tr;
+                im[a] += ti;
+            }
+        }
+        length <<= 1;
+    }
+}
+
 mod audio {
+    use std::collections::VecDeque;
     use std::io::Read;
     use std::process::{Child, Command, Stdio};
-    use std::sync::atomic::{AtomicU32, Ordering};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
     use std::thread;
 
-    /// Records the monitor of the default output with `parec`, keeping the loudest sample.
+    pub const RATE: u32 = 16000;
+    /// The samples analysed per frame: 64 ms, enough to tell 50 Hz from 70 Hz.
+    const WINDOW: usize = 1024;
+
+    /// Records the monitor of the default output with `parec`, keeping the latest samples.
     pub struct Capture {
         child: Child,
-        peak: Arc<AtomicU32>,
+        samples: Arc<Mutex<VecDeque<f32>>>,
     }
 
     impl Capture {
@@ -727,9 +814,9 @@ mod audio {
                 .args([
                     "--raw",
                     "--format=s16le",
-                    "--rate=8000",
+                    &format!("--rate={RATE}"),
                     "--channels=1",
-                    "--latency-msec=50",
+                    "--latency-msec=30",
                     "--device=@DEFAULT_MONITOR@",
                 ])
                 .stdin(Stdio::null())
@@ -739,28 +826,32 @@ mod audio {
                 .map_err(|error| log::warn!("Audio meter needs parec: {error}"))
                 .ok()?;
             let mut stdout = child.stdout.take()?;
-            let peak = Arc::new(AtomicU32::new(0));
-            let thread_peak = Arc::clone(&peak);
+            let samples = Arc::new(Mutex::new(VecDeque::with_capacity(WINDOW)));
+            let thread_samples = Arc::clone(&samples);
             thread::spawn(move || {
-                let mut buffer = [0u8; 800];
-                while let Ok(count @ 1..) = stdout.read(&mut buffer) {
-                    let (samples, _) = buffer[..count].as_chunks::<2>();
-                    let loudest = samples
-                        .iter()
-                        .map(|sample| i16::from_le_bytes(*sample).unsigned_abs())
-                        .max()
-                        .unwrap_or(0);
-                    // Non-negative floats keep their order as bits, so fetch_max works.
-                    let level = f32::from(loudest) / f32::from(i16::MAX as u16);
-                    thread_peak.fetch_max(level.to_bits(), Ordering::Relaxed);
+                // Whole blocks keep the 2-byte samples aligned.
+                let mut buffer = [0u8; 512];
+                while stdout.read_exact(&mut buffer).is_ok() {
+                    let Ok(mut recent) = thread_samples.lock() else {
+                        return;
+                    };
+                    for sample in buffer.as_chunks::<2>().0 {
+                        if recent.len() == WINDOW {
+                            recent.pop_front();
+                        }
+                        recent.push_back(f32::from(i16::from_le_bytes(*sample)) / 32768.0);
+                    }
                 }
             });
-            Some(Self { child, peak })
+            Some(Self { child, samples })
         }
 
-        /// The loudest level (0 - 1) since the last call.
-        pub fn take_peak(&self) -> f32 {
-            f32::from_bits(self.peak.swap(0, Ordering::Relaxed)).min(1.0)
+        /// The latest samples (-1 - 1), oldest first.
+        pub fn recent(&self) -> Vec<f32> {
+            self.samples
+                .lock()
+                .map(|recent| recent.iter().copied().collect())
+                .unwrap_or_default()
         }
     }
 
