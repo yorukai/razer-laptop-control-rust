@@ -303,8 +303,7 @@ impl Worker {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(error) => return Err(error),
             };
-            let count = count - count % INPUT_EVENT_BYTES;
-            for chunk in bytes[..count].chunks_exact(INPUT_EVENT_BYTES) {
+            for chunk in bytes[..count].as_chunks::<INPUT_EVENT_BYTES>().0 {
                 let event =
                     unsafe { std::ptr::read_unaligned(chunk.as_ptr().cast::<InputEvent>()) };
                 if event.event_type == EV_KEY && event.value == 1 {
@@ -494,8 +493,7 @@ fn listen_for_keys(keyboards: &[File]) {
                 continue;
             }
             while let Ok(count @ 1..) = file.read(&mut bytes) {
-                let count = count - count % INPUT_EVENT_BYTES;
-                for chunk in bytes[..count].chunks_exact(INPUT_EVENT_BYTES) {
+                for chunk in bytes[..count].as_chunks::<INPUT_EVENT_BYTES>().0 {
                     let event =
                         unsafe { std::ptr::read_unaligned(chunk.as_ptr().cast::<InputEvent>()) };
                     if event.event_type == EV_KEY && event.value == 1 {

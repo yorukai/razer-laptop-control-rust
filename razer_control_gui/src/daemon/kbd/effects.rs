@@ -744,9 +744,10 @@ mod audio {
             thread::spawn(move || {
                 let mut buffer = [0u8; 800];
                 while let Ok(count @ 1..) = stdout.read(&mut buffer) {
-                    let loudest = buffer[..count - count % 2]
-                        .chunks_exact(2)
-                        .map(|sample| i16::from_le_bytes([sample[0], sample[1]]).unsigned_abs())
+                    let (samples, _) = buffer[..count].as_chunks::<2>();
+                    let loudest = samples
+                        .iter()
+                        .map(|sample| i16::from_le_bytes(*sample).unsigned_abs())
                         .max()
                         .unwrap_or(0);
                     // Non-negative floats keep their order as bits, so fetch_max works.
