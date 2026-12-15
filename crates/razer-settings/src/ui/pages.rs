@@ -119,9 +119,9 @@ fn Performance() -> Element {
             {heading_with_hint("Performance Modes", shortcuts_enabled.then_some(("FN", "P")))}
             {ac_tabs(plugged, move |on| tabs_ctx.plugged.set(on))}
             if balanced_only {
-                StackPanel { spacing: 10.0,
+                Grid { column_definitions: "*,*", row_definitions: "Auto,Auto", column_spacing: 12.0, row_spacing: 12.0,
                     {mode_button(&ctx, plugged, mode, "Balanced", &icons::gauge(), 0)}
-                    {dim_text("On battery this laptop only runs in Balanced mode.", 13.0)}
+                    Border { Grid.column: 1, }
                 }
             } else {
             Grid { column_definitions: "*,*", row_definitions: "Auto,Auto", column_spacing: 12.0, row_spacing: 12.0,
