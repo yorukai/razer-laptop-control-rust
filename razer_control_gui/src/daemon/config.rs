@@ -42,6 +42,7 @@ pub struct CoolingPadConfig {
     pub curve_enabled: bool,
     pub curve_sensor: u8,
     pub curve: [u16; 7],
+    pub ramp_enabled: bool,
     /// The fixed speeds and curves FN+F cycles through, as the app last sent them.
     pub preset_rpms: [i32; 3],
     pub preset_curves: [[u16; 7]; 3],
@@ -61,6 +62,7 @@ impl CoolingPadConfig {
             curve_enabled: false,
             curve_sensor: 0,
             curve: [0; 7],
+            ramp_enabled: true,
             // The app's defaults, until it sends the profile's own.
             preset_rpms: [1200, 2200, 2700],
             preset_curves: [
@@ -164,4 +166,21 @@ impl Configuration {
 
 fn get_home_directory() -> String {
     env::var("HOME").expect("The \"HOME\" environment variable must be set to a valid directory")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cooling_pad_ramping_defaults_on_for_existing_configs_but_can_be_saved_off() {
+        let mut pad: CoolingPadConfig = serde_json::from_str(r#"{"curve_enabled":true}"#).unwrap();
+        assert!(pad.ramp_enabled);
+
+        pad.ramp_enabled = false;
+        let saved = serde_json::to_string(&pad).unwrap();
+        let restored: CoolingPadConfig = serde_json::from_str(&saved).unwrap();
+        assert!(!restored.ramp_enabled);
+        assert!(restored.curve_enabled);
+    }
 }

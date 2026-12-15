@@ -135,6 +135,7 @@ pub enum DaemonCommand {
         sensor: u8,
         /// The fan speed at 40, 50, ... 100 °C.
         curve: [u16; 7],
+        ramp_enabled: bool,
     },
     SetCoolingPadEffect {
         name: String,
@@ -332,7 +333,7 @@ pub fn create() -> Option<UnixListener> {
 /// Starts every message, so a client or daemon of another version is rejected instead of misread.
 const MAGIC: [u8; 4] = *b"RZLC";
 /// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
-const PROTOCOL_VERSION: u32 = 9;
+const PROTOCOL_VERSION: u32 = 10;
 const MAX_MESSAGE_LEN: usize = 64 * 1024;
 const HEADER_LEN: usize = 12;
 /// How long a client waits for the daemon before giving up.

@@ -159,7 +159,12 @@ pub struct DeviceManager {
     pub device: Option<RazerLaptop>,
     cooling_pad: Option<CoolingPad>,
     cooling_pad_restore_pending: bool,
-    last_curve_rpm: i32,
+    /// The speed last written to the pad, which the smart fan curve ramps from. None when it
+    /// is unknown, e.g. right after the pad connected.
+    pad_rpm: Option<i32>,
+    curve_ticked: Option<time::Instant>,
+    curve_ramping: bool,
+    curve_force_write: bool,
     curve_generation: u64,
     curve_sensor_missing: bool,
     supported_devices: Vec<SupportedDevice>,
@@ -177,7 +182,10 @@ impl DeviceManager {
             device: None,
             cooling_pad: None,
             cooling_pad_restore_pending: false,
-            last_curve_rpm: -1,
+            pad_rpm: None,
+            curve_ticked: None,
+            curve_ramping: false,
+            curve_force_write: true,
             curve_generation: 0,
             curve_sensor_missing: false,
             supported_devices: vec![],
@@ -868,6 +876,7 @@ impl DeviceManager {
         match (known_path, discovered) {
             (_, Some((cooling_pad, interface_number))) => {
                 self.cooling_pad = Some(cooling_pad);
+                self.pad_rpm = None;
                 info!("Cooling pad connected on interface {}", interface_number);
                 self.restore_cooling_pad();
                 self.report_cooling_pad_to_keyboard();
@@ -875,6 +884,7 @@ impl DeviceManager {
             }
             (Some(_), None) => {
                 self.cooling_pad = None;
+                self.pad_rpm = None;
                 self.cooling_pad_restore_pending = false;
                 info!("Cooling pad disconnected");
                 self.report_cooling_pad_to_keyboard();
@@ -900,6 +910,9 @@ impl DeviceManager {
             };
             // With the smart fan curve on, the monitor writes the speed.
             let fan_ok = config.curve_enabled || cooling_pad.set_fan_rpm(config.fan_rpm);
+            if fan_ok && !config.curve_enabled {
+                self.pad_rpm = Some(config.fan_rpm);
+            }
             // A pad that is still starting up drops commands, so the monitor tries again.
             self.cooling_pad_restore_pending = !(effect_ok && fan_ok);
             if self.cooling_pad_restore_pending {
@@ -941,16 +954,28 @@ impl DeviceManager {
         }
         events::notify(DaemonEvent::CoolingPadChanged);
 
-        self.cooling_pad
+        let ok = self
+            .cooling_pad
             .as_mut()
-            .is_some_and(|cooling_pad| cooling_pad.set_fan_rpm(rpm))
+            .is_some_and(|cooling_pad| cooling_pad.set_fan_rpm(rpm));
+        if ok {
+            self.pad_rpm = Some(rpm);
+        }
+        ok
     }
 
-    pub fn set_cooling_pad_curve(&mut self, enabled: bool, sensor: u8, curve: [u16; 7]) -> bool {
+    pub fn set_cooling_pad_curve(
+        &mut self,
+        enabled: bool,
+        sensor: u8,
+        curve: [u16; 7],
+        ramp_enabled: bool,
+    ) -> bool {
         if let Some(config) = self.get_config() {
             config.cooling_pad.curve_enabled = enabled;
             config.cooling_pad.curve_sensor = sensor;
             config.cooling_pad.curve = curve;
+            config.cooling_pad.ramp_enabled = ramp_enabled;
             if let Err(error) = config.write_to_file() {
                 eprintln!("Error write config {:?}", error);
             }
@@ -993,7 +1018,7 @@ impl DeviceManager {
             .map_or(0, |index| (index + 1) % config::PAD_PRESETS);
         let index = usize::from(next);
         let (ok, description) = if let Some(rpm) = pad.preset_rpms.get(index) {
-            self.set_cooling_pad_curve(false, pad.curve_sensor, pad.curve);
+            self.set_cooling_pad_curve(false, pad.curve_sensor, pad.curve, pad.ramp_enabled);
             let name = ["Low", "Medium", "High"][index];
             (
                 self.set_cooling_pad_fan_rpm(*rpm),
@@ -1002,7 +1027,12 @@ impl DeviceManager {
         } else {
             let name = ["Quiet", "Balanced", "Performance"][index - 3];
             (
-                self.set_cooling_pad_curve(true, pad.curve_sensor, pad.preset_curves[index - 3]),
+                self.set_cooling_pad_curve(
+                    true,
+                    pad.curve_sensor,
+                    pad.preset_curves[index - 3],
+                    pad.ramp_enabled,
+                ),
                 format!("Smart fan curve: {name}"),
             )
         };
@@ -1029,8 +1059,9 @@ impl DeviceManager {
             .then_some((self.curve_generation, pad.curve_sensor))
     }
 
-    /// Follows the smart fan curve for a temperature read for `fan_curve_request`. Without a
-    /// temperature the fan runs at the curve's highest speed, since the heat is unknown.
+    /// Follows the smart fan curve for a smoothed temperature read for `fan_curve_request`,
+    /// optionally ramping the fan toward the curve speed. Without a temperature the fan heads to the
+    /// curve's highest speed, since the heat is unknown.
     pub fn apply_fan_curve(&mut self, generation: u64, temp: Option<f64>) {
         if generation != self.curve_generation {
             return;
@@ -1042,7 +1073,7 @@ impl DeviceManager {
             return;
         }
         let curve = pad.curve;
-        let rpm = match temp {
+        let target = match temp {
             Some(temp) => {
                 if self.curve_sensor_missing {
                     info!("Smart fan curve: the temperature sensor is back");
@@ -1058,17 +1089,31 @@ impl DeviceManager {
                 curve.iter().copied().max().map_or(0, i32::from)
             }
         };
-        // Small changes are not worth a command and would make the fan hunt.
-        if (rpm - self.last_curve_rpm).abs() < 100 && self.last_curve_rpm >= 0 {
+
+        let now = time::Instant::now();
+        let elapsed = self
+            .curve_ticked
+            .replace(now)
+            .map_or(time::Duration::ZERO, |at| now.duration_since(at));
+        let rpm = match (pad.ramp_enabled, self.pad_rpm) {
+            (true, Some(current)) => {
+                crate::sensors::curve_step(current, target, elapsed, &mut self.curve_ramping)
+            }
+            _ => target,
+        };
+        if self.pad_rpm == Some(rpm) && !self.curve_force_write {
             return;
         }
         if let Some(pad) = self.cooling_pad.as_mut() {
             if pad.set_fan_rpm(rpm) {
                 match temp {
-                    Some(temp) => info!("Smart fan curve: {rpm} RPM at {temp:.0} °C"),
-                    None => info!("Smart fan curve: {rpm} RPM"),
+                    Some(temp) => {
+                        debug!("Smart fan curve: {rpm} RPM (target {target}) at {temp:.1} °C")
+                    }
+                    None => debug!("Smart fan curve: {rpm} RPM (target {target})"),
                 }
-                self.last_curve_rpm = rpm;
+                self.pad_rpm = Some(rpm);
+                self.curve_force_write = false;
             }
         }
     }
@@ -1076,7 +1121,9 @@ impl DeviceManager {
     /// Makes readings that are still in progress stale and the next one write the speed.
     fn reset_fan_curve(&mut self) {
         self.curve_generation = self.curve_generation.wrapping_add(1);
-        self.last_curve_rpm = -1;
+        self.curve_ticked = None;
+        self.curve_ramping = false;
+        self.curve_force_write = true;
     }
 
     pub fn set_cooling_pad_effect(&mut self, effect: String, params: Vec<u8>) -> bool {

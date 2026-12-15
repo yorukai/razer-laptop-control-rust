@@ -270,12 +270,18 @@ pub fn get_cooling_pad_preset() -> Option<u8> {
     }
 }
 
-pub fn set_cooling_pad_curve(enabled: bool, sensor: u8, curve: [u16; 7]) -> bool {
+pub fn set_cooling_pad_curve(
+    enabled: bool,
+    sensor: u8,
+    curve: [u16; 7],
+    ramp_enabled: bool,
+) -> bool {
     matches!(
         send(DaemonCommand::SetCoolingPadCurve {
             enabled,
             sensor,
-            curve
+            curve,
+            ramp_enabled,
         }),
         Some(DaemonResponse::SetCoolingPadCurve { result: true })
     )

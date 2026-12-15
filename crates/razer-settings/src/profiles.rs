@@ -324,6 +324,7 @@ pub struct CoolingPadSettings {
     /// The fan speed at each of `CURVE_TEMPS`, for each `CurvePreset`.
     pub curves: [[u16; 7]; 3],
     pub curve_sensor: Sensor,
+    pub ramp_enabled: bool,
     /// "off", "static", "breathing" or "wave".
     pub effect: String,
     pub color: [u8; 3],
@@ -344,6 +345,7 @@ impl Default for CoolingPadSettings {
                 CurvePreset::Performance.default_curve(),
             ],
             curve_sensor: Sensor::Cpu,
+            ramp_enabled: true,
             effect: "off".into(),
             color: [0, 255, 0],
         }
@@ -362,7 +364,8 @@ impl CoolingPadSettings {
             Sensor::Cpu => 0,
             Sensor::Gpu => 1,
         };
-        let mut ok = daemon::set_cooling_pad_curve(curve_on, sensor, *self.curve());
+        let mut ok =
+            daemon::set_cooling_pad_curve(curve_on, sensor, *self.curve(), self.ramp_enabled);
         if !curve_on {
             // 0 is automatic control.
             ok &= daemon::set_cooling_pad_fan(if self.fan_enabled { self.fan_rpm } else { 0 });

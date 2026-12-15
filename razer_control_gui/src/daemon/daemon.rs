@@ -319,17 +319,44 @@ fn start_battery_watch_task() -> JoinHandle<()> {
 }
 
 pub fn start_cooling_pad_monitor_task() -> JoinHandle<()> {
-    thread::spawn(|| loop {
-        if let Some((hid_api, candidates)) = device::scan_cooling_pads() {
-            dev_manager().apply_cooling_pad_scan(&hid_api, candidates);
+    const TICKS_PER_DECISION: u32 =
+        (sensors::DECISION_INTERVAL.as_millis() / sensors::FAST_SAMPLE_INTERVAL.as_millis()) as u32;
+    thread::spawn(|| {
+        let mut smoother = sensors::TempSmoother::default();
+        let mut smoothed: Option<f64> = None;
+        let mut next_tick = time::Instant::now();
+        let mut tick: u32 = 0;
+        loop {
+            next_tick += sensors::FAST_SAMPLE_INTERVAL;
+            let decide = tick.is_multiple_of(TICKS_PER_DECISION);
+            tick = tick.wrapping_add(1);
+            if decide {
+                if let Some((hid_api, candidates)) = device::scan_cooling_pads() {
+                    dev_manager().apply_cooling_pad_scan(&hid_api, candidates);
+                }
+            }
+            // Reading a sensor can be slow (nvidia-smi), so it happens without the lock.
+            let request = dev_manager().fan_curve_request();
+            match request {
+                Some((generation, sensor)) => {
+                    if decide || sensors::is_fast(sensor) {
+                        smoothed = sensors::read(sensor)
+                            .map(|temp| smoother.update(sensor, temp, time::Instant::now()));
+                    }
+                    if decide {
+                        dev_manager().apply_fan_curve(generation, smoothed);
+                    }
+                }
+                None => smoothed = None,
+            }
+            // Keep a fixed cadence regardless of how long the scan and sensor read took. After
+            // an overrun (slow read, suspend) start a new cadence instead of catching up.
+            let now = time::Instant::now();
+            match next_tick.checked_duration_since(now) {
+                Some(remaining) => thread::sleep(remaining),
+                None => next_tick = now,
+            }
         }
-        // Reading a sensor can be slow (nvidia-smi), so it happens without the lock.
-        let request = dev_manager().fan_curve_request();
-        if let Some((generation, sensor)) = request {
-            let temp = sensors::read(sensor);
-            dev_manager().apply_fan_curve(generation, temp);
-        }
-        thread::sleep(std::time::Duration::from_secs(2));
     })
 }
 
@@ -761,8 +788,9 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
             enabled,
             sensor,
             curve,
+            ramp_enabled,
         } => Some(comms::DaemonResponse::SetCoolingPadCurve {
-            result: d.set_cooling_pad_curve(enabled, sensor, curve),
+            result: d.set_cooling_pad_curve(enabled, sensor, curve, ramp_enabled),
         }),
         comms::DaemonCommand::SetCoolingPadPresets {
             rpms,

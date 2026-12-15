@@ -247,6 +247,7 @@ pub fn PadFanCard() -> Element {
     let slide_ctx = ctx.clone();
     let curve_preset_ctx = ctx.clone();
     let sensor_ctx = ctx.clone();
+    let ramp_ctx = ctx.clone();
 
     let reset_curve = power.fan_curve;
     let reset = move || {
@@ -294,6 +295,9 @@ pub fn PadFanCard() -> Element {
                         sensor_ctx.edit(|p| p.cooling_pad.curve_sensor = if i == 1 { Sensor::Gpu } else { Sensor::Cpu }, apply_pad);
                     })}
                 }
+                {checkbox("Fan speed ramping", Some("Gradually adjusts fan speed."), power.ramp_enabled, move |on| {
+                    ramp_ctx.edit(|p| p.cooling_pad.ramp_enabled = on, apply_pad);
+                })}
             }
         }
     } else {
