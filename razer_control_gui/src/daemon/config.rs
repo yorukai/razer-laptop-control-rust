@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use service::comms::ShortcutNotifications;
 use std::io::prelude::*;
 use std::{env, fs, fs::File, io};
 
@@ -112,13 +113,11 @@ pub struct Configuration {
     /// The charge limit is suspended until the battery is full.
     #[serde(default)]
     pub full_charge_once: bool,
-    /// Whether FN shortcuts show a desktop notification.
-    #[serde(default = "default_true")]
-    pub shortcut_notifications: bool,
-}
-
-fn default_true() -> bool {
-    true
+    #[serde(
+        default,
+        deserialize_with = "ShortcutNotifications::deserialize_setting"
+    )]
+    pub shortcut_notifications: ShortcutNotifications,
 }
 
 impl Configuration {
@@ -134,7 +133,7 @@ impl Configuration {
             battery_health: None,
             global_shortcuts: false,
             full_charge_once: false,
-            shortcut_notifications: true,
+            shortcut_notifications: ShortcutNotifications::default(),
         }
     }
 

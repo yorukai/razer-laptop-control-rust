@@ -8,7 +8,9 @@ use hidapi::HidApi;
 use razer_laptop::razer_devices;
 use razer_laptop::razer_hidapi::RazerHidapi;
 use razer_laptop::razer_hidapi::RazerPacket;
-use service::comms::{BatteryStatus, ChargeState, DaemonEvent, LimitRestore};
+use service::comms::{
+    BatteryStatus, ChargeState, DaemonEvent, LimitRestore, ShortcutNotifications,
+};
 use service::SupportedDevice;
 use std::{ffi::CString, io, time};
 
@@ -271,26 +273,28 @@ impl DeviceManager {
             .is_some_and(|config| config.global_shortcuts)
     }
 
-    pub fn shortcut_notifications(&mut self) -> bool {
+    pub fn shortcut_notifications(&mut self) -> ShortcutNotifications {
         self.get_config()
-            .is_none_or(|config| config.shortcut_notifications)
+            .map_or_else(ShortcutNotifications::default, |config| {
+                config.shortcut_notifications
+            })
     }
 
-    pub fn set_shortcut_notifications(&mut self, enabled: bool) -> bool {
-        crate::notify::set_enabled(enabled);
+    pub fn set_shortcut_notifications(&mut self, backend: ShortcutNotifications) -> bool {
         let Some(config) = self.get_config() else {
             return false;
         };
-        config.shortcut_notifications = enabled;
-        config.write_to_file().is_ok()
-    }
-
-    /// The charge limit the battery health optimizer is set to, if it is on.
-    pub fn charge_limit(&mut self) -> Option<u8> {
-        self.get_config()
-            .and_then(|config| config.battery_health)
-            .filter(|bho| bho.enabled)
-            .map(|bho| bho.threshold)
+        if config.shortcut_notifications != backend {
+            let previous = config.shortcut_notifications;
+            config.shortcut_notifications = backend;
+            if let Err(error) = config.write_to_file() {
+                config.shortcut_notifications = previous;
+                warn!("Could not save the shortcut notification setting: {error}");
+                return false;
+            }
+        }
+        crate::notify::set_backend(backend);
+        true
     }
 
     pub fn set_global_shortcuts_enabled(&mut self, enabled: bool) -> io::Result<()> {

@@ -32,6 +32,7 @@ pub enum Shortcut {
     Touchpad,
     FullCharge,
     PadFan,
+    Reserved,
 }
 
 #[repr(C)]
@@ -411,10 +412,10 @@ impl Worker {
     }
 
     fn run_shortcut(&mut self, shortcut: Shortcut) -> io::Result<()> {
-        if matches!(shortcut, Shortcut::Touchpad) {
-            self.toggle_touchpad();
-        } else {
-            (self.on_shortcut)(shortcut);
+        match shortcut {
+            Shortcut::Touchpad => self.toggle_touchpad(),
+            Shortcut::Reserved => {}
+            _ => (self.on_shortcut)(shortcut),
         }
         Ok(())
     }
@@ -424,7 +425,7 @@ impl Worker {
     fn toggle_touchpad(&mut self) {
         if self.disabled_touchpad.take().is_some() {
             log::info!("Touchpad enabled");
-            notify::shortcut("Touchpad enabled", "");
+            notify::shortcut("Touchpad enabled");
             return;
         }
         match find_touchpad().and_then(|touchpad| {
@@ -433,7 +434,7 @@ impl Worker {
         }) {
             Ok(touchpad) => {
                 log::info!("Touchpad disabled");
-                notify::shortcut("Touchpad disabled", "Press FN+T to enable it again.");
+                notify::shortcut("Touchpad disabled");
                 self.disabled_touchpad = Some(touchpad);
             }
             Err(error) => log::warn!("Could not disable the touchpad: {error}"),
@@ -544,6 +545,7 @@ fn shortcut_for_key(code: u16) -> Option<Shortcut> {
         20 => Some(Shortcut::Touchpad),    // KEY_T
         48 => Some(Shortcut::FullCharge),  // KEY_B
         33 => Some(Shortcut::PadFan),      // KEY_F
+        19 => Some(Shortcut::Reserved),    // KEY_R
         _ => None,
     }
 }

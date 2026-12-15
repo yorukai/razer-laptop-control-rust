@@ -101,7 +101,7 @@ fn main() {
             }
         }
     }
-    notify::set_enabled(dev_manager().shortcut_notifications());
+    notify::set_backend(dev_manager().shortcut_notifications());
     if dev_manager().global_shortcuts_enabled() {
         if let Err(error) = set_global_shortcuts(true) {
             error!("Could not restore global shortcuts at startup: {error}");
@@ -190,10 +190,7 @@ fn on_shortcut(shortcut: Shortcut) {
             let cpu = device.get_cpu_boost(ac);
             let gpu = device.get_gpu_boost(ac);
             if ac == 0 && device.battery_balanced_only() {
-                notify::shortcut(
-                    "Performance mode: Balanced",
-                    "Only Balanced is available on battery.",
-                );
+                notify::shortcut("Only Balanced is available on battery");
                 return;
             }
             let mut modes = vec![0, 3, 1, 4];
@@ -206,55 +203,38 @@ fn on_shortcut(shortcut: Shortcut) {
                 .map_or(modes[0], |index| modes[(index + 1) % modes.len()]);
             let ok = device.set_power_mode(ac, next, cpu, gpu);
             if ok {
-                let source = if ac == 1 { "plugged in" } else { "on battery" };
-                notify::shortcut(
-                    format!("Performance mode: {}", power_mode_name(next)),
-                    format!("Used while {source}."),
-                );
+                notify::shortcut(format!("Performance mode: {}", power_mode_name(next)));
             }
             ok
         }
         Shortcut::FullCharge => {
             // Notifies the battery events itself; the power state is unchanged.
             let enabled = !device.full_charge_once();
-            let limit = device.charge_limit();
             if device.set_full_charge_once(enabled) {
-                let limit = limit.map_or("charge limit".into(), |limit| format!("{limit}% limit"));
                 if enabled {
-                    notify::shortcut(
-                        "Full charge once: on",
-                        format!(
-                            "The battery charges to 100% once, then the {limit} applies again."
-                        ),
-                    );
+                    notify::shortcut("Full charge once: on");
                 } else {
-                    notify::shortcut(
-                        "Full charge once: off",
-                        format!("The {limit} applies again."),
-                    );
+                    notify::shortcut("Full charge once: off");
                 }
             } else {
                 warn!("FN+B needs the battery health optimizer to be on");
-                notify::shortcut(
-                    "Full charge once is unavailable",
-                    "Turn on the Battery Health Optimizer first.",
-                );
+                notify::shortcut("Full charge once unavailable: check Battery Health Optimizer");
             }
             return;
         }
         Shortcut::PadFan => {
             // Notifies its own event, since the laptop power state is unchanged.
             match device.next_cooling_pad_preset() {
-                Some(description) => notify::shortcut("Cooling pad fan", description),
+                Some(description) => notify::shortcut(format!("Cooling pad fan: {description}")),
                 None => {
                     warn!("FN+F needs a connected cooling pad");
-                    notify::shortcut("Cooling pad fan", "No cooling pad is connected.");
+                    notify::shortcut("No cooling pad connected");
                 }
             }
             return;
         }
-        // The input worker grabs or releases the touchpad itself.
-        Shortcut::Touchpad => return,
+        // These are handled by the input worker.
+        Shortcut::Touchpad | Shortcut::Reserved => return,
     };
     if result {
         events::notify(service::comms::DaemonEvent::ShortcutsStateChanged);
@@ -726,9 +706,9 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
                 result: d.set_bho_handler(is_on, threshold),
             })
         }
-        comms::DaemonCommand::SetShortcutNotifications { enabled } => {
+        comms::DaemonCommand::SetShortcutNotifications { backend } => {
             Some(comms::DaemonResponse::SetShortcutNotifications {
-                result: d.set_shortcut_notifications(enabled),
+                result: d.set_shortcut_notifications(backend),
             })
         }
         comms::DaemonCommand::SetFullChargeOnce { enabled } => {

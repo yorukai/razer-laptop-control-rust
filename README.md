@@ -125,8 +125,10 @@ enabled. While they are enabled the keyboard runs in driver mode (like with Syna
 firmware also lights R, T and P while FN is held, F while the cooling pad is connected and B while the
 Battery Health Optimizer is on; it returns to standalone mode when they
 are disabled or the daemon stops.
-Each shortcut shows a desktop notification with the new state; turn them off with
-"Show notifications" in Settings -> App -> Global shortcuts.
+Choose **Off**, **SwayOSD**, or **System Notifications** in Settings -> App -> Global shortcuts.
+System Notifications uses the desktop notification service and is the default.
+SwayOSD requires `swayosd-client` on the daemon's `PATH` and a running SwayOSD server;
+it uses the server's configured display duration.
 
 | Shortcut | Action |
 | --- | --- |
@@ -134,6 +136,7 @@ Each shortcut shows a desktop notification with the new state; turn them off wit
 | FN+T | Disable / enable the built-in touchpad on any desktop (re-enabled when shortcuts are turned off or the daemon stops) |
 | FN+B | Allow a full charge once while the Battery Health Optimizer is on |
 | FN+F | Cycle the cooling pad fan: Low, Medium, High, then the Quiet, Balanced and Performance curves |
+| FN+R | Reserved; suppressed while global shortcuts are enabled |
 
 Builds from a git checkout, including `./install.sh` and `razer-blade-control-git`,
 carry the commit in their version (for example `1.2.0+git.6f56a27`), while release

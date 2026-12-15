@@ -3,7 +3,9 @@
 use std::thread;
 use std::time::Duration;
 
-use service::comms::{self, DaemonCommand, DaemonEvent, DaemonResponse, RequestError};
+use service::comms::{
+    self, DaemonCommand, DaemonEvent, DaemonResponse, RequestError, ShortcutNotifications,
+};
 pub use service::comms::{BatteryStatus, ChargeState};
 
 /// Fixed AC indexes used by the daemon protocol.
@@ -159,9 +161,9 @@ pub fn set_global_shortcuts(enabled: bool) -> Result<(), String> {
     }
 }
 
-pub fn set_shortcut_notifications(enabled: bool) -> bool {
+pub fn set_shortcut_notifications(backend: ShortcutNotifications) -> bool {
     matches!(
-        send(DaemonCommand::SetShortcutNotifications { enabled }),
+        send(DaemonCommand::SetShortcutNotifications { backend }),
         Some(DaemonResponse::SetShortcutNotifications { result: true })
     )
 }

@@ -233,7 +233,7 @@ impl Ctx {
                 self.battery_actual.set_if_changed(daemon::get_bho());
                 self.battery_status
                     .set_if_changed(daemon::get_battery_status());
-                // The daemon keeps its own copy, which may be from an older app version.
+                // Keep the daemon's copy in sync so shortcuts work with the app closed.
                 daemon::set_shortcut_notifications(
                     self.settings.get_untracked().shortcut_notifications,
                 );

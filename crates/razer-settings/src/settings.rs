@@ -5,6 +5,7 @@ use std::io;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use service::comms::ShortcutNotifications;
 
 const SETTINGS_FILE: &str = ".local/share/razercontrol/settings.json";
 const AUTOSTART_FILE: &str = ".config/autostart/razer-settings.desktop";
@@ -20,8 +21,8 @@ pub struct AppSettings {
     pub fan_percent: bool,
     /// Enable system-wide FN shortcuts handled by the daemon.
     pub global_shortcuts: bool,
-    /// Show a desktop notification when an FN shortcut is used.
-    pub shortcut_notifications: bool,
+    #[serde(deserialize_with = "ShortcutNotifications::deserialize_setting")]
+    pub shortcut_notifications: ShortcutNotifications,
     /// The primary color of the UI.
     pub accent: [u8; 3],
     pub custom_colors: Vec<[u8; 3]>,
@@ -34,7 +35,7 @@ impl Default for AppSettings {
             fahrenheit: false,
             fan_percent: false,
             global_shortcuts: false,
-            shortcut_notifications: true,
+            shortcut_notifications: ShortcutNotifications::default(),
             accent: crate::ui::theme::DEFAULT_ACCENT,
             custom_colors: Vec::new(),
         }
@@ -95,4 +96,32 @@ pub fn set_autostart(enabled: bool) -> io::Result<()> {
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| "razer-settings".into());
     fs::write(path, format!("[Desktop Entry]\nType=Application\nName=BladeControl\nExec={exe} --minimized\nTerminal=false\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcut_notifications_preserve_existing_settings() {
+        for (json, expected) in [
+            (r#"{"fahrenheit":true}"#, ShortcutNotifications::System),
+            (
+                r#"{"fahrenheit":true,"shortcut_notifications":true}"#,
+                ShortcutNotifications::System,
+            ),
+            (
+                r#"{"fahrenheit":true,"shortcut_notifications":false}"#,
+                ShortcutNotifications::Off,
+            ),
+            (
+                r#"{"fahrenheit":true,"shortcut_notifications":"sway_osd"}"#,
+                ShortcutNotifications::SwayOsd,
+            ),
+        ] {
+            let settings: AppSettings = serde_json::from_str(json).unwrap();
+            assert_eq!(settings.shortcut_notifications, expected);
+            assert!(settings.fahrenheit);
+        }
+    }
 }

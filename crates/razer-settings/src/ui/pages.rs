@@ -14,6 +14,7 @@ use ferroui_controls::primitives::{
 };
 use ferroui_controls::{Button, PlacementMode, ToolTip, TopLevel};
 use ferroui_view::prelude::*;
+use service::comms::ShortcutNotifications;
 
 use super::colorpicker::{ColorField, ColorTarget};
 use super::fan::PadFanCard;
@@ -27,6 +28,11 @@ use crate::settings;
 use crate::status::{self, Check, Level};
 
 const WIDTH: f64 = 600.0;
+const SHORTCUT_NOTIFICATION_OPTIONS: [(ShortcutNotifications, &str); 3] = [
+    (ShortcutNotifications::Off, "Off"),
+    (ShortcutNotifications::SwayOsd, "SwayOSD"),
+    (ShortcutNotifications::System, "System Notifications"),
+];
 const BOOSTS: [&str; 4] = ["Low", "Medium", "High", "Boost"];
 const GPU_LEVELS: [&str; 3] = ["Low", "Medium", "High"];
 const LOGO_STATES: [&str; 3] = ["Off", "Static", "Breathing"];
@@ -544,11 +550,26 @@ fn SettingsApp() -> Element {
                             }
                         })}
                         Border { is_enabled: app.global_shortcuts, opacity: if app.global_shortcuts { 1.0 } else { 0.4 },
-                            {checkbox("Show notifications", Some("Show a desktop notification with the new state when a shortcut is used."), app.shortcut_notifications, move |on| {
-                                if daemon::set_shortcut_notifications(on) {
-                                    notify_ctx.settings.update(|s| { s.shortcut_notifications = on; let _ = s.save(); });
+                            StackPanel {
+                                {setting_row("Shortcut notifications", combo(
+                                    SHORTCUT_NOTIFICATION_OPTIONS.iter().position(|(backend, _)| *backend == app.shortcut_notifications).map_or(-1, |index| index as i32),
+                                    SHORTCUT_NOTIFICATION_OPTIONS.iter().map(|(_, label)| (*label).into()).collect(),
+                                    move |index| {
+                                        let Some(&(backend, _)) = SHORTCUT_NOTIFICATION_OPTIONS.get(index) else { return };
+                                        let current = notify_ctx.settings.get_untracked();
+                                        if !current.global_shortcuts || current.shortcut_notifications == backend { return; }
+                                        if daemon::set_shortcut_notifications(backend) {
+                                            notify_ctx.settings.update(|s| { s.shortcut_notifications = backend; let _ = s.save(); });
+                                            notify_ctx.shortcut_error.set(None);
+                                        } else {
+                                            notify_ctx.shortcut_error.set(Some("Could not change shortcut notifications.".into()));
+                                        }
+                                    },
+                                ))}
+                                if app.shortcut_notifications == ShortcutNotifications::SwayOsd {
+                                    {dim_text("Requires swayosd-client and a running SwayOSD server.", 13.0)}
                                 }
-                            })}
+                            }
                         }
                         if let Some(error) = shortcut_error {
                             {dim_text(format!("Shortcut setting failed: {error}"), 13.0)}

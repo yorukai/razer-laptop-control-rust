@@ -7,6 +7,35 @@ use std::time::Duration;
 /// Razer laptop control socket path
 pub const SOCKET_PATH: &str = "/tmp/razercontrol-socket";
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShortcutNotifications {
+    Off,
+    SwayOsd,
+    #[default]
+    System,
+}
+
+impl ShortcutNotifications {
+    /// Accept the old on/off value in JSON settings without changing the wire format.
+    pub fn deserialize_setting<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Setting {
+            Backend(ShortcutNotifications),
+            Enabled(bool),
+        }
+
+        Ok(match Setting::deserialize(deserializer)? {
+            Setting::Backend(backend) => backend,
+            Setting::Enabled(true) => Self::System,
+            Setting::Enabled(false) => Self::Off,
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 /// Represents data sent TO the daemon
 pub enum DaemonCommand {
@@ -78,7 +107,7 @@ pub enum DaemonCommand {
     },
     /// Whether FN shortcuts show a desktop notification.
     SetShortcutNotifications {
-        enabled: bool,
+        backend: ShortcutNotifications,
     },
     /// Lets the battery charge to 100 % once; the charge limit returns when it is full.
     SetFullChargeOnce {
@@ -303,7 +332,7 @@ pub fn create() -> Option<UnixListener> {
 /// Starts every message, so a client or daemon of another version is rejected instead of misread.
 const MAGIC: [u8; 4] = *b"RZLC";
 /// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
-const PROTOCOL_VERSION: u32 = 8;
+const PROTOCOL_VERSION: u32 = 9;
 const MAX_MESSAGE_LEN: usize = 64 * 1024;
 const HEADER_LEN: usize = 12;
 /// How long a client waits for the daemon before giving up.
