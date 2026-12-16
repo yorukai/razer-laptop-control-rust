@@ -332,7 +332,7 @@ pub fn PadFanCard() -> Element {
 
     rsx! {
         StackPanel {
-            Card { width: 600.0,
+            Card { width: 600.0, tip: "",
                 Grid { column_definitions: "*,Auto",
                     {toggle_title("Fan Control", active, true, move |on| {
                         if toggle_ctx.store.get_untracked().active_profile().cooling_pad.fan_enabled == on { return; }

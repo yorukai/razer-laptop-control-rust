@@ -255,9 +255,9 @@ impl EffectKind {
             direction_right,
         };
         match self {
-            EffectKind::Tidal => Some(([direction_outward(), direction_inward()], 22.0)),
-            EffectKind::Wave => Some(([direction_right(), direction_left()], 22.0)),
-            EffectKind::Wheel => Some(([direction_cw(), direction_ccw()], 22.0)),
+            EffectKind::Tidal => Some(([direction_outward(), direction_inward()], 18.0)),
+            EffectKind::Wave => Some(([direction_right(), direction_left()], 18.0)),
+            EffectKind::Wheel => Some(([direction_cw(), direction_ccw()], 18.0)),
             _ => None,
         }
     }

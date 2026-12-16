@@ -2,9 +2,11 @@
 
 use std::rc::Rc;
 
+use ferroui_base::layout::Layoutable;
 use ferroui_base::media::Color;
 use ferroui_base::styling::ThemeVariant;
 use ferroui_base::styling::{IStyle, Styles};
+use ferroui_base::CornerRadius;
 use ferroui_base::Ref;
 use ferroui_controls::primitives::TemplatedControl;
 use ferroui_themes_fluent::{ColorPaletteResources, FluentTheme};
@@ -64,6 +66,7 @@ pub fn set_accent(rgb: [u8; 3]) {
 /// Border of a hovered input field, check box or segmented control; the Border sets the `hoverable` class.
 fn fill_hover_styles(styles: &Ref<Styles>) {
     const RING: &str = "#A8A8A8";
+    const TRACK: &str = "#6A6A6A";
     let accent = accent();
     styles.clear();
     styles.add(
@@ -76,20 +79,51 @@ fn fill_hover_styles(styles: &Ref<Styles>) {
             .build(),
     );
     styles.add(
-        style("ComboBox:pointerover")
-            .set(TemplatedControl::border_brush_property(), accent)
+        style("ComboBox:pointerover /template/ Border#Background")
+            .set(ferroui_controls::Border::border_brush_property(), accent)
             .build(),
     );
     styles.add(
-        style("TextBox:pointerover")
-            .set(TemplatedControl::border_brush_property(), accent)
+        style("TextBox:pointerover /template/ Border#PART_BorderElement")
+            .set(ferroui_controls::Border::border_brush_property(), accent)
             .build(),
     );
-    for state in [":pointerover", ":pressed"] {
+    styles.add(
+        style("Slider /template/ RepeatButton /template/ Border#TrackBackground")
+            .set(Layoutable::height_property(), 6.0)
+            .set(
+                ferroui_controls::Border::corner_radius_property(),
+                CornerRadius::uniform(3.0),
+            )
+            .build(),
+    );
+    // Fluent recolours the track and thumb on hover; keep them fixed and only ring the thumb.
+    for state in ["", ":pointerover", ":pressed"] {
+        styles.add(
+            style(&format!(
+                "Slider{state} /template/ RepeatButton#PART_IncreaseButton"
+            ))
+            .set(TemplatedControl::background_property(), TRACK)
+            .build(),
+        );
+        styles.add(
+            style(&format!(
+                "Slider{state} /template/ RepeatButton#PART_DecreaseButton"
+            ))
+            .set(TemplatedControl::background_property(), accent)
+            .build(),
+        );
         styles.add(
             style(&format!("Slider{state} /template/ Thumb"))
+                .set(TemplatedControl::background_property(), accent)
+                .build(),
+        );
+    }
+    for state in [":pointerover", ":pressed"] {
+        styles.add(
+            style(&format!("Slider /template/ Thumb{state}"))
                 .set(TemplatedControl::border_brush_property(), RING)
-                .set(TemplatedControl::border_thickness_property(), 2.0)
+                .set(TemplatedControl::border_thickness_property(), 3.0)
                 .build(),
         );
     }

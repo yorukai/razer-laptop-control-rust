@@ -105,7 +105,7 @@ pub fn segmented(
         })
         .collect();
     rsx! {
-        Border { class: "hoverable", border_thickness: 1.0, corner_radius: 18.0, padding: 3.0, horizontal_alignment: HorizontalAlignment::Left,
+        Border { class: "hoverable", border_thickness: 1.0, corner_radius: 16.0, padding: 2.0, horizontal_alignment: HorizontalAlignment::Left,
             StackPanel { orientation: Orientation::Horizontal, spacing: 6.0,
                 {items}
             }
@@ -128,14 +128,14 @@ pub fn icon_segmented(
             let on_select = on_select.clone();
             let on = index == selected;
             rsx! {
-                Border { key: index, background: if on { accent() } else { TRANSPARENT }, corner_radius: 14.0, padding: (14.0, 8.0), cursor: hand(), on_tapped: move |_| on_select(index),
+                Border { key: index, background: if on { accent() } else { TRANSPARENT }, corner_radius: 13.0, padding: (14.0, 3.0), cursor: hand(), on_tapped: move |_| on_select(index),
                     {super::icons::icon(path, if on { "#000000" } else { TEXT }, icon_size)}
                 }
             }
         })
         .collect();
     rsx! {
-        Border { class: "hoverable", border_thickness: 1.0, corner_radius: 18.0, padding: 3.0, horizontal_alignment: HorizontalAlignment::Left,
+        Border { class: "hoverable", border_thickness: 1.0, corner_radius: 16.0, padding: 2.0, horizontal_alignment: HorizontalAlignment::Left,
             StackPanel { orientation: Orientation::Horizontal, spacing: 6.0,
                 {items}
             }
@@ -206,14 +206,11 @@ pub fn checkbox(
 ) -> Element {
     rsx! {
         Grid { column_definitions: "Auto,*", margin: (0.0, 6.0, 0.0, 6.0), background: TRANSPARENT, cursor: hand(), on_tapped: move |_| on_change(!checked),
-            if checked {
-                Border { width: 22.0, height: 22.0, corner_radius: 3.0, background: accent(), border_brush: accent(), border_thickness: 1.0,
-                    vertical_alignment: VerticalAlignment::Top, margin: (0.0, 0.0, 12.0, 0.0),
-                    TextBlock { text: "✓", foreground: "#000000", font_size: 15.0, horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center }
+            Border { class: "hoverable", width: 22.0, height: 22.0, corner_radius: 2.0, background: FIELD, border_thickness: 1.0,
+                vertical_alignment: VerticalAlignment::Top, margin: (0.0, 0.0, 12.0, 0.0),
+                if checked {
+                    {super::icons::solid_icon(&super::icons::check_mark(), accent(), 14.0)}
                 }
-            } else {
-                Border { class: "hoverable", width: 22.0, height: 22.0, corner_radius: 3.0, background: FIELD, border_thickness: 1.0,
-                    vertical_alignment: VerticalAlignment::Top, margin: (0.0, 0.0, 12.0, 0.0) }
             }
             StackPanel { Grid.column: 1,
                 {body_text(label)}
@@ -226,7 +223,7 @@ pub fn checkbox(
 /// A text tab. The selected one is open at the bottom, so it joins the card below the line.
 pub fn tab(label: &str, selected: bool, on_click: impl Fn() + 'static) -> Element {
     rsx! {
-        Border { background: if selected { CARD } else { BACKGROUND }, border_brush: if selected { TAB_BORDER } else { BORDER },
+        Border { background: if selected { CARD } else { BACKGROUND }, border_brush: BORDER,
             border_thickness: if selected { (1.0, 1.0, 1.0, 0.0) } else { (1.0, 1.0, 1.0, 1.0) },
             padding: if selected { (16.0, 9.0, 16.0, 10.0) } else { (16.0, 9.0, 16.0, 9.0) },
             cursor: hand(), on_tapped: move |_| on_click(),
@@ -234,8 +231,6 @@ pub fn tab(label: &str, selected: bool, on_click: impl Fn() + 'static) -> Elemen
         }
     }
 }
-
-const TAB_BORDER: &str = "#BDBDBD";
 
 /// Tabs sitting on a one pixel line that the selected tab covers.
 fn tab_strip(tabs: Element) -> Element {
@@ -271,9 +266,8 @@ pub fn linked_ac_tabs(
                     {tab("On Battery", !plugged, move || b(false))}
                 }
             }
-            Border { Grid.column: 1, padding: (10.0, 6.0), cursor: hand(), background: TRANSPARENT, horizontal_alignment: HorizontalAlignment::Left,
-                vertical_alignment: VerticalAlignment::Center, on_tapped: move |_| on_link(),
-                {super::icons::icon(&glyph, TEXT, 18.0)}
+            Border { Grid.column: 1, horizontal_alignment: HorizontalAlignment::Left, vertical_alignment: VerticalAlignment::Center,
+                LinkButton { glyph: glyph, on_click: Rc::new(on_link) as Rc<dyn Fn()> }
             }
         }
     })
@@ -430,11 +424,17 @@ pub fn badge_slider(
     on_change: impl Fn(i32) + 'static,
 ) -> Element {
     const WIDTH: f64 = 520.0;
+    const BADGE: f64 = 44.0;
+    const THUMB_SIZE: f64 = 20.0;
     let fraction = f64::from(value - min) / f64::from((max - min).max(1));
-    let badge_left = (fraction * (WIDTH - 20.0) - 12.0).max(0.0);
+    // The outer panel is wider than the slider so that the badge never gets cut off at the ends.
+    let badge_left = 20.0 + THUMB_SIZE / 2.0 + fraction * (WIDTH - THUMB_SIZE) - BADGE / 2.0;
     rsx! {
-        StackPanel { width: WIDTH, horizontal_alignment: HorizontalAlignment::Left,
-            Border { margin: (badge_left, 0.0, 0.0, 4.0), horizontal_alignment: HorizontalAlignment::Left, {value_badge(if warn { format!("{value}*") } else { value.to_string() })} }
+        StackPanel { width: WIDTH + 40.0, margin: (-20.0, 0.0, -20.0, 0.0), horizontal_alignment: HorizontalAlignment::Left,
+            Border { width: BADGE, margin: (badge_left, 0.0, 0.0, 4.0), horizontal_alignment: HorizontalAlignment::Left,
+                {value_badge(if warn { format!("{value}*") } else { value.to_string() })}
+            }
+            StackPanel { width: WIDTH, margin: (20.0, 0.0, 0.0, 0.0), horizontal_alignment: HorizontalAlignment::Left,
             {int_slider(value, min, max, step, true, on_change)}
             Grid { column_definitions: "*,*",
                 TextBlock { text: low, foreground: TEXT, font_size: 14.0 }
@@ -442,6 +442,7 @@ pub fn badge_slider(
             }
             if warn {
                 TextBlock { text: "*This setting may reduce battery life", foreground: WARNING, font_size: 13.0, margin: (0.0, 6.0, 0.0, 0.0) }
+            }
             }
         }
     }
@@ -540,6 +541,18 @@ pub fn fan_slider(
                     drag.set(Some(Slide { start_x: e.get_position(None).x, start_value: f64::from(value), value: f64::from(value) }));
                 }
             }
+        }
+    }
+}
+
+#[component(rerender)]
+pub fn LinkButton(glyph: String, on_click: Rc<dyn Fn()>) -> Element {
+    let hovered = use_signal(|| false);
+    rsx! {
+        Border { padding: (10.0, 6.0), cursor: hand(), background: TRANSPARENT,
+            on_pointer_entered: move |_| hovered.set(true), on_pointer_exited: move |_| hovered.set(false),
+            on_tapped: move |_| on_click(),
+            {super::icons::icon(&glyph, if hovered.get() { accent() } else { TEXT }, 18.0)}
         }
     }
 }

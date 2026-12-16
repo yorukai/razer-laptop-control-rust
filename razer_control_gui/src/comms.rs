@@ -56,8 +56,8 @@ impl Default for CustomizeSettings {
             trackpad_enabled: true,
             gaming_mode: false,
             block_windows_key: true,
-            block_alt_tab: true,
-            block_alt_f4: true,
+            block_alt_tab: false,
+            block_alt_f4: false,
         }
     }
 }
