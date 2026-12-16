@@ -72,7 +72,7 @@ fn mode_button(
     mode_card(label, glyph, current == mode, move || {
         ctx.edit(
             |p| p.power_mut(plugged).mode = mode,
-            |p| p.apply_power(plugged),
+            move |p| p.apply_power(plugged),
         );
     })
 }
@@ -86,8 +86,30 @@ fn level_row(ctx: &Ctx, plugged: bool, cpu: bool, levels: &[&str], current: u8) 
             Border {
                 {segmented_fill(levels, usize::from(current), 420.0, move |i| {
                     let value = i as u8;
-                    ctx.edit(|p| { let power = p.power_mut(plugged); if cpu { power.cpu_boost = value } else { power.gpu_boost = value } }, |p| p.apply_power(plugged));
+                    ctx.edit(|p| { let power = p.power_mut(plugged); if cpu { power.cpu_boost = value } else { power.gpu_boost = value } }, move |p| p.apply_power(plugged));
                 })}
+            }
+        }
+    }
+}
+
+/// Stacks a page's cards in one column, or in two when the window is wide
+/// enough for them.
+#[allow(clippy::redundant_closure)] // rsx! for-loops expand to identity closures
+fn card_grid(cards: Vec<Element>) -> Element {
+    let ctx = use_context::<Ctx>().expect("context");
+    if ctx.wide.get() {
+        rsx! {
+            Grid { column_definitions: "Auto,Auto", column_spacing: 24.0, horizontal_alignment: HorizontalAlignment::Center,
+                for i in 0..cards.len() {
+                    Border { Grid.row: (i / 2) as i32, Grid.column: (i % 2) as i32, {cards[i].clone()} }
+                }
+            }
+        }
+    } else {
+        rsx! {
+            StackPanel {
+                for card in cards { {card} }
             }
         }
     }
@@ -120,7 +142,7 @@ fn Performance() -> Element {
         &BOOSTS[..3]
     };
 
-    rsx! {
+    let modes = rsx! {
         Card { width: WIDTH,
             {heading_with_hint("Performance Modes", shortcuts_enabled.then_some(("FN", "P")))}
             {ac_tabs(plugged, move |on| tabs_ctx.plugged.set(on))}
@@ -140,41 +162,54 @@ fn Performance() -> Element {
             if show_hyperboost {
                 Border { margin: (0.0, 12.0, 0.0, 0.0),
                     {hyperboost_card(mode == POWER_MODE_HYPERBOOST, move || {
-                        hyper_ctx.edit(|p| p.power_mut(plugged).mode = POWER_MODE_HYPERBOOST, |p| p.apply_power(plugged));
+                        hyper_ctx.edit(|p| p.power_mut(plugged).mode = POWER_MODE_HYPERBOOST, move |p| p.apply_power(plugged));
                     })}
-                }
-            }
-            if fan_available {
-                StackPanel { margin: (0.0, 22.0, 0.0, 0.0),
-                    {section_title("Fan Speed")}
-                    {radio("Auto (Default)", "The system automatically adjusts the fan speed", !manual, move || {
-                        if !auto_ctx.store.get_untracked().active_profile().power(plugged).fan_enabled { return; }
-                        auto_ctx.edit(|p| p.power_mut(plugged).fan_enabled = false, |p| p.apply_power(plugged));
-                    })}
-                    {radio("Manual", "Manually maintain the fan speed at the selected rpm", manual, move || {
-                        if manual_ctx.store.get_untracked().active_profile().power(plugged).fan_enabled { return; }
-                        manual_ctx.edit(|p| { let power = p.power_mut(plugged); power.fan_enabled = true; }, |p| p.apply_power(plugged));
-                    })}
-                    Border { margin: (0.0, 10.0, 0.0, 0.0), opacity: if manual { 1.0 } else { 0.4 },
-                        StackPanel {
-                            {fan_slider(slide, fan_range, power.fan_rpm.clamp(fan_range.0, fan_range.1), fan_range.0, fan_range.1, manual, move |rpm| {
-                                let plugged = slide_ctx.plugged.get_untracked();
-                                if slide_ctx.store.get_untracked().active_profile().power(plugged).fan_rpm == rpm { return; }
-                                slide_ctx.edit(|p| p.power_mut(plugged).fan_rpm = rpm, |p| p.apply_power(plugged));
-                            })}
-                            {fan_slider_legend()}
-                        }
-                    }
-                }
-            }
-            if mode == POWER_MODE_CUSTOM {
-                StackPanel { margin: (0.0, 18.0, 0.0, 0.0),
-                    {level_row(&ctx, plugged, true, cpu_levels, power.cpu_boost)}
-                    {level_row(&ctx, plugged, false, &GPU_LEVELS, power.gpu_boost)}
                 }
             }
         }
-    }
+    };
+    // The fan and boost controls are their own card, like in Synapse, and sit
+    // next to the modes when the window is wide enough.
+    let fan = if fan_available || mode == POWER_MODE_CUSTOM {
+        Some(rsx! {
+            Card { width: WIDTH,
+                {section_title(if fan_available { "Fan & Boost" } else { "Boost" })}
+                if fan_available {
+                    StackPanel { margin: (0.0, 10.0, 0.0, 0.0),
+                        {radio("Auto (Default)", "The system automatically adjusts the fan speed", !manual, move || {
+                            if !auto_ctx.store.get_untracked().active_profile().power(plugged).fan_enabled { return; }
+                            auto_ctx.edit(|p| p.power_mut(plugged).fan_enabled = false, move |p| p.apply_power(plugged));
+                        })}
+                        {radio("Manual", "Manually maintain the fan speed at the selected rpm", manual, move || {
+                            if manual_ctx.store.get_untracked().active_profile().power(plugged).fan_enabled { return; }
+                            manual_ctx.edit(|p| { let power = p.power_mut(plugged); power.fan_enabled = true; }, move |p| p.apply_power(plugged));
+                        })}
+                        Border { margin: (0.0, 10.0, 0.0, 0.0), opacity: if manual { 1.0 } else { 0.4 },
+                            StackPanel {
+                                {fan_slider(slide, fan_range, power.fan_rpm.clamp(fan_range.0, fan_range.1), fan_range.0, fan_range.1, manual, move |rpm| {
+                                    let plugged = slide_ctx.plugged.get_untracked();
+                                    if slide_ctx.store.get_untracked().active_profile().power(plugged).fan_rpm == rpm { return; }
+                                    slide_ctx.edit(|p| p.power_mut(plugged).fan_rpm = rpm, move |p| p.apply_power(plugged));
+                                })}
+                                {fan_slider_legend()}
+                            }
+                        }
+                    }
+                }
+                if mode == POWER_MODE_CUSTOM {
+                    StackPanel { margin: (0.0, 18.0, 0.0, 0.0),
+                        {level_row(&ctx, plugged, true, cpu_levels, power.cpu_boost)}
+                        {level_row(&ctx, plugged, false, &GPU_LEVELS, power.gpu_boost)}
+                    }
+                }
+            }
+        })
+    } else {
+        None
+    };
+    let mut cards = vec![modes];
+    cards.extend(fan);
+    card_grid(cards)
 }
 
 /// The height of a dropdown row's content; the theme adds 12 px of padding.
@@ -231,10 +266,9 @@ fn Lighting() -> Element {
         .collect();
     let logos: Vec<String> = LOGO_STATES.iter().map(|s| s.to_string()).collect();
 
-    rsx! {
-        StackPanel {
-            Card { width: WIDTH,
-                {section_title("System Lighting")}
+    let system = rsx! {
+        Card { width: WIDTH,
+            {section_title("System Lighting")}
                 {ac_tabs(plugged, move |v| tabs_ctx.plugged.set(v))}
                 Grid { column_definitions: "*,Auto",
                     {toggle_title("Brightness", on, true, move |value| {
@@ -242,7 +276,7 @@ fn Lighting() -> Element {
                         if (switch_ctx.store.get_untracked().active_profile().power(plugged).brightness > 0) == value { return; }
                         switch_ctx.edit(
                             |p| { let power = p.power_mut(plugged); power.brightness = if value { power.brightness_saved.max(5) } else { 0 }; },
-                            |p| p.apply_power(plugged),
+                            move |p| p.apply_power(plugged),
                         );
                     })}
                 }
@@ -253,7 +287,7 @@ fn Lighting() -> Element {
                         if slider_ctx.store.get_untracked().active_profile().power(plugged).brightness == value { return; }
                         slider_ctx.edit(
                             |p| { let power = p.power_mut(plugged); power.brightness = value; if value > 0 { power.brightness_saved = value; } },
-                            |p| p.apply_power(plugged),
+                            move |p| p.apply_power(plugged),
                         );
                     })}
                 }
@@ -262,13 +296,15 @@ fn Lighting() -> Element {
                         let value = i as u8;
                         let plugged = logo_ctx.plugged.get_untracked();
                         if logo_ctx.store.get_untracked().active_profile().power(plugged).logo == value { return; }
-                        logo_ctx.edit(|p| p.power_mut(plugged).logo = value, |p| p.apply_power(plugged));
+                        logo_ctx.edit(|p| p.power_mut(plugged).logo = value, move |p| p.apply_power(plugged));
                     }))}
                 }
-            }
-            Card { width: WIDTH,
-                {section_title("Keyboard Lighting")}
-                StackPanel { spacing: 16.0, margin: (0.0, 16.0, 0.0, 0.0),
+        }
+    };
+    let keyboard = rsx! {
+        Card { width: WIDTH,
+            {section_title("Keyboard Lighting")}
+            StackPanel { spacing: 16.0, margin: (0.0, 16.0, 0.0, 0.0),
                     {setting_row("Effect", combo(selected, effects, move |i| {
                         let Some(kind) = EffectKind::ALL.get(i).copied() else { return };
                         if effect_ctx.store.get_untracked().active_profile().keyboard.effect == kind { return; }
@@ -284,9 +320,9 @@ fn Lighting() -> Element {
                         {setting_row("Second color", rsx! { ColorField { target: ColorTarget::Keyboard2 } })}
                     }
                 }
-            }
         }
-    }
+    };
+    card_grid(vec![system, keyboard])
 }
 
 #[component(rerender)]
@@ -332,9 +368,8 @@ fn Battery() -> Element {
         ctx.edit(|p| p.battery.threshold = value, |p| p.apply_battery());
     };
 
-    rsx! {
-        StackPanel {
-        BatteryStatusCard {}
+    let status = rsx! { BatteryStatusCard {} };
+    let optimizer = rsx! {
         Card { width: WIDTH,
             {toggle_title("Battery Health Optimizer", battery.health_optimizer, true, move |on| {
                 if switch_ctx.store.get_untracked().active_profile().battery.health_optimizer == on { return; }
@@ -378,8 +413,8 @@ fn Battery() -> Element {
                 }
             }
         }
-        }
-    }
+    };
+    card_grid(vec![status, optimizer])
 }
 
 /// The battery level and whether it charges, so a limit that stops charging too early shows.
@@ -473,24 +508,23 @@ fn CoolingPad() -> Element {
         .unwrap_or(0) as i32;
     let labels: Vec<String> = PAD_EFFECTS.iter().map(|(_, l)| l.to_string()).collect();
 
-    rsx! {
-        StackPanel {
-            PadFanCard {}
-            Card { width: WIDTH,
-                {section_title("Cooling Pad Lighting")}
-                StackPanel { spacing: 16.0, margin: (0.0, 16.0, 0.0, 0.0),
-                    {setting_row("Effect", combo(selected, labels, move |i| {
-                        let Some((key, _)) = PAD_EFFECTS.get(i) else { return };
-                        if effect_ctx.store.get_untracked().active_profile().cooling_pad.effect == *key { return; }
-                        effect_ctx.edit(|p| p.cooling_pad.effect = key.to_string(), |p| daemon::set_cooling_pad_effect(&p.cooling_pad.effect, p.cooling_pad.effect_params()));
-                    }))}
-                    if matches!(settings.effect.as_str(), "static" | "breathing") {
-                        {setting_row("Color", rsx! { ColorField { target: ColorTarget::Pad } })}
-                    }
+    let fan = rsx! { PadFanCard {} };
+    let lighting = rsx! {
+        Card { width: WIDTH,
+            {section_title("Cooling Pad Lighting")}
+            StackPanel { spacing: 16.0, margin: (0.0, 16.0, 0.0, 0.0),
+                {setting_row("Effect", combo(selected, labels, move |i| {
+                    let Some((key, _)) = PAD_EFFECTS.get(i) else { return };
+                    if effect_ctx.store.get_untracked().active_profile().cooling_pad.effect == *key { return; }
+                    effect_ctx.edit(|p| p.cooling_pad.effect = key.to_string(), |p| daemon::set_cooling_pad_effect(&p.cooling_pad.effect, p.cooling_pad.effect_params()));
+                }))}
+                if matches!(settings.effect.as_str(), "static" | "breathing") {
+                    {setting_row("Color", rsx! { ColorField { target: ColorTarget::Pad } })}
                 }
             }
         }
-    }
+    };
+    card_grid(vec![fan, lighting])
 }
 
 #[component(rerender)]
@@ -505,18 +539,19 @@ fn SettingsApp() -> Element {
     let notify_ctx = ctx.clone();
     let shortcut_error = ctx.shortcut_error.get();
 
-    rsx! {
-        StackPanel {
-            Card { width: WIDTH,
-                {section_title("Auto-Launch")}
-                Border { margin: (0.0, 12.0, 0.0, 0.0),
-                    {checkbox("Start BladeControl when I log in", None, autostart.get(), move |on| {
-                        if settings::set_autostart(on).is_ok() { autostart.set(on); }
-                    })}
-                }
+    let autolaunch = rsx! {
+        Card { width: WIDTH,
+            {section_title("Auto-Launch")}
+            Border { margin: (0.0, 12.0, 0.0, 0.0),
+                {checkbox("Start BladeControl when I log in", None, autostart.get(), move |on| {
+                    if settings::set_autostart(on).is_ok() { autostart.set(on); }
+                })}
             }
-            Card { width: WIDTH,
-                {section_title("Appearance")}
+        }
+    };
+    let appearance = rsx! {
+        Card { width: WIDTH,
+            {section_title("Appearance")}
                 StackPanel { spacing: 12.0, margin: (0.0, 16.0, 0.0, 0.0),
                     {setting_row("Primary color", rsx! {
                         StackPanel { orientation: Orientation::Horizontal, spacing: 4.0,
@@ -532,10 +567,11 @@ fn SettingsApp() -> Element {
                         }
                     })}
                 }
-            }
-            if ctx.device.get().has_global_shortcuts {
-                Card { width: WIDTH,
-                    {section_title("Global shortcuts")}
+        }
+    };
+    let shortcuts = rsx! {
+            Card { width: WIDTH,
+                {section_title("Global shortcuts")}
                     StackPanel { margin: (0.0, 12.0, 0.0, 0.0), spacing: 8.0,
                         {checkbox("Enable FN shortcuts", Some("FN+P cycles performance modes, FN+F cycles the cooling pad fan presets, FN+T disables or enables the built-in touchpad and FN+B lets the battery charge fully once (with the Battery Health Optimizer on). While enabled, the keyboard runs in driver mode, so holding FN also lights R, T and P, F with the cooling pad connected and B with the Battery Health Optimizer on. The Razer keyboard is grabbed while enabled; other keys are passed through."), app.global_shortcuts, move |on| {
                             match daemon::set_global_shortcuts(on) {
@@ -575,28 +611,37 @@ fn SettingsApp() -> Element {
                             {dim_text(format!("Shortcut setting failed: {error}"), 13.0)}
                         }
                     }
-                }
-            }
-            Card { width: WIDTH,
-                {section_title("Performance")}
-                Border { margin: (0.0, 12.0, 0.0, 0.0),
-                    {checkbox("Always show HyperBoost", Some("Offer HyperBoost even when no cooling pad is connected."), app.always_show_hyperboost, move |on| {
-                        hyper_ctx.settings.update(|s| { s.always_show_hyperboost = on; let _ = s.save(); });
-                    })}
-                }
-            }
-            Card { width: WIDTH,
-                {section_title("Profile")}
-                StackPanel { spacing: 12.0, margin: (0.0, 12.0, 0.0, 0.0),
-                    {dim_text("Writes every setting of the active profile to the daemon again.", 14.0)}
-                    {flat_button("Re-apply active profile", true, true, move || {
-                        let active = apply_ctx.store.get_untracked().active.clone();
-                        apply_ctx.activate(&active);
-                    })}
-                }
+        }
+    };
+    let performance = rsx! {
+        Card { width: WIDTH,
+            {section_title("Performance")}
+            Border { margin: (0.0, 12.0, 0.0, 0.0),
+                {checkbox("Always show HyperBoost", Some("Offer HyperBoost even when no cooling pad is connected."), app.always_show_hyperboost, move |on| {
+                    hyper_ctx.settings.update(|s| { s.always_show_hyperboost = on; let _ = s.save(); });
+                })}
             }
         }
+    };
+    let profile = rsx! {
+        Card { width: WIDTH,
+            {section_title("Profile")}
+            StackPanel { spacing: 12.0, margin: (0.0, 12.0, 0.0, 0.0),
+                {dim_text("Writes every setting of the active profile to the daemon again.", 14.0)}
+                {flat_button("Re-apply active profile", true, true, move || {
+                    let active = apply_ctx.store.get_untracked().active.clone();
+                    apply_ctx.activate(&active);
+                })}
+            }
+        }
+    };
+    let mut cards = vec![autolaunch, appearance];
+    if ctx.device.get().has_global_shortcuts {
+        cards.push(shortcuts);
     }
+    cards.push(performance);
+    cards.push(profile);
+    card_grid(cards)
 }
 
 #[component]

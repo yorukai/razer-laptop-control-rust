@@ -117,7 +117,7 @@ pub fn install(window: &Ref<Window>) {
                 let plugged = crate::sensors::ac_online().unwrap_or(true);
                 ctx.edit(
                     |p| p.power_mut(plugged).mode = mode,
-                    |p| p.apply_power(plugged),
+                    move |p| p.apply_power(plugged),
                 );
             }
             again();

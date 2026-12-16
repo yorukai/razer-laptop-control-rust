@@ -38,6 +38,9 @@ fn main() {
             .title("BladeControl")
             .width(1100.0)
             .height(860.0)
+            // Below this the cards and the profile bar no longer fit comfortably.
+            .min_width(880.0)
+            .min_height(620.0)
             .child(IntoElement::into_element(ui::app(state)))
             .into()
     });

@@ -7,15 +7,21 @@ pub mod pages;
 pub mod theme;
 pub mod widgets;
 
+use std::rc::Rc;
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, OnceLock};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use ferroui_base::layout::{HorizontalAlignment, Orientation, VerticalAlignment};
 use ferroui_base::media::FontWeight;
 use ferroui_base::styling::ThemeVariant;
 use ferroui_base::threading::{Dispatcher, DispatcherPriority, DispatcherTimer};
-use ferroui_base::CornerRadius;
+use ferroui_base::{CornerRadius, FerroPropertyChangedEventArgs, Size};
 use ferroui_controls::primitives::SelectingItemsControl;
+use ferroui_controls::TopLevel;
 use ferroui_view::prelude::*;
+use ferroui_view::use_parent_control;
 use service::comms::DaemonEvent;
 use service::SupportedDevice;
 
@@ -28,6 +34,10 @@ use theme::*;
 use widgets::*;
 
 const SPLASH_SECS: f64 = 3.0;
+
+/// The client width from which the pages show their cards in two columns:
+/// two 600 px cards plus their spacing and the page padding.
+const TWO_COLUMN_WIDTH: f64 = 1300.0;
 
 /// What the connected laptop supports.
 #[derive(Clone, Debug, PartialEq)]
@@ -168,6 +178,8 @@ impl Page {
 /// Shared state every page reads through context.
 #[derive(Clone)]
 pub struct Ctx {
+    /// The UI thread's dispatcher, for handing results back from worker threads.
+    dispatcher: Arc<Dispatcher>,
     pub store: Signal<ProfileStore>,
     pub settings: Signal<AppSettings>,
     pub plugged: Signal<bool>,
@@ -182,6 +194,8 @@ pub struct Ctx {
     pub battery_actual: Signal<Option<(bool, u8)>>,
     pub battery_status: Signal<Option<daemon::BatteryStatus>>,
     pub shortcut_error: Signal<Option<String>>,
+    /// True once the window is wide enough for two cards side by side.
+    pub wide: Signal<bool>,
 }
 
 impl Ctx {
@@ -192,16 +206,18 @@ impl Ctx {
     }
 
     /// Changes the active profile, saves it and pushes the change to the daemon.
-    pub fn edit(&self, change: impl FnOnce(&mut Profile), push: impl FnOnce(&Profile) -> bool) {
-        let mut ok = true;
+    pub fn edit(
+        &self,
+        change: impl FnOnce(&mut Profile),
+        push: impl FnOnce(&Profile) -> bool + Send + 'static,
+    ) {
         self.store.update(|store| {
             let profile = store.active_profile_mut();
             change(profile);
-            ok = push(profile);
             let _ = store.save();
         });
-        let _ = ok;
-        self.daemon_ok.set(daemon::is_running());
+        let profile = self.store.get_untracked().active_profile().clone();
+        self.push_to_daemon(profile, push);
         crate::tray::refresh();
     }
 
@@ -214,12 +230,90 @@ impl Ctx {
             }
         });
         let profile = self.store.get_untracked().active_profile().clone();
-        profile.apply_all(
-            self.device.get_untracked().has_battery_optimizer,
-            self.pad.get_untracked().present,
-        );
-        self.daemon_ok.set(daemon::is_running());
+        let has_bho = self.device.get_untracked().has_battery_optimizer;
+        let pad_present = self.pad.get_untracked().present;
+        self.push_to_daemon(profile, move |p| p.apply_all(has_bho, pad_present));
         crate::tray::refresh();
+    }
+
+    /// Sends profile settings to the daemon on a background thread, so slider drags and rapid
+    /// clicks never block the UI on slow daemon requests. The daemon requests run one after
+    /// another; while one is in flight, newer changes replace the queued one.
+    fn push_to_daemon(
+        &self,
+        profile: Profile,
+        push: impl FnOnce(&Profile) -> bool + Send + 'static,
+    ) {
+        type Job = (
+            Arc<Dispatcher>,
+            Profile,
+            Box<dyn FnOnce(&Profile) -> bool + Send>,
+        );
+        static SENDER: OnceLock<Sender<Job>> = OnceLock::new();
+        let tx = SENDER.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<Job>();
+            thread::spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    // Apply the newest job, dropping the ones that became stale meanwhile.
+                    let (dispatcher, profile, push) = rx.try_iter().last().unwrap_or(job);
+                    push(&profile);
+                    let running = daemon::is_running();
+                    dispatcher.post(
+                        move || {
+                            if let Some(ctx) = current_ctx() {
+                                ctx.daemon_ok.set(running);
+                            }
+                        },
+                        DispatcherPriority::NORMAL,
+                    );
+                }
+            });
+            tx
+        });
+        let _ = tx.send((self.dispatcher.clone(), profile, Box::new(push)));
+    }
+
+    /// Runs blocking daemon queries on a worker thread so the UI stays responsive while the
+    /// daemon is busy, then applies the results on the UI thread. The apply closure may use
+    /// signals, so it stays on the UI thread; only the query result crosses threads.
+    fn read_async<R>(
+        &self,
+        read: impl FnOnce() -> R + Send + 'static,
+        apply: impl FnOnce(R) + 'static,
+    ) where
+        R: Send + 'static,
+    {
+        use std::collections::HashMap;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        type Pending = HashMap<u64, Box<dyn FnOnce(Box<dyn std::any::Any + Send>)>>;
+        thread_local! {
+            static PENDING: std::cell::RefCell<Pending> = std::cell::RefCell::new(Pending::new());
+            static NEXT_ID: AtomicU64 = const { AtomicU64::new(1) };
+        }
+        let id = NEXT_ID.with(|n| n.fetch_add(1, Ordering::Relaxed));
+        PENDING.with(|p| {
+            p.borrow_mut().insert(
+                id,
+                Box::new(move |value: Box<dyn std::any::Any + Send>| {
+                    let value = *value.downcast::<R>().expect("read_async result type");
+                    apply(value);
+                }),
+            )
+        });
+        let dispatcher = self.dispatcher.clone();
+        thread::spawn(move || {
+            let value: Box<dyn std::any::Any + Send> = Box::new(read());
+            dispatcher.post(
+                move || {
+                    let apply = PENDING.with(|p| p.borrow_mut().remove(&id));
+                    if let Some(apply) = apply {
+                        apply(value);
+                    }
+                },
+                DispatcherPriority::NORMAL,
+            );
+        });
     }
 
     /// Applies what the daemon reported. The smart fan curve itself runs in the daemon.
@@ -228,26 +322,36 @@ impl Ctx {
             daemon::Event::Connected => {
                 let was_running = self.daemon_ok.get_untracked();
                 self.daemon_ok.set_if_changed(true);
-                // Things may have changed while it was away.
-                self.refresh_pad();
-                self.battery_actual.set_if_changed(daemon::get_bho());
-                self.battery_status
-                    .set_if_changed(daemon::get_battery_status());
-                // Keep the daemon's copy in sync so shortcuts work with the app closed.
-                daemon::set_shortcut_notifications(
-                    self.settings.get_untracked().shortcut_notifications,
+                let notifications = self.settings.get_untracked().shortcut_notifications;
+                let ctx = self.clone();
+                // The read-back is many daemon requests, so it runs off the UI thread.
+                self.read_async(
+                    move || {
+                        // Things may have changed while it was away.
+                        let device = DeviceInfo::detect();
+                        let pad = daemon::get_cooling_pad().unwrap_or_default();
+                        let battery_actual = daemon::get_bho();
+                        let battery_status = daemon::get_battery_status();
+                        // Keep the daemon's copy in sync so shortcuts work with the app closed.
+                        daemon::set_shortcut_notifications(notifications);
+                        (device, pad, battery_actual, battery_status)
+                    },
+                    move |(device, pad, battery_actual, battery_status)| {
+                        ctx.device.set_if_changed(device);
+                        ctx.pad.set_if_changed(pad);
+                        ctx.battery_actual.set_if_changed(battery_actual);
+                        ctx.battery_status.set_if_changed(battery_status);
+                        if was_running {
+                            return;
+                        }
+                        status::refresh();
+                        // The daemon restarted and lost its state, so write the active profile back.
+                        let profile = ctx.store.get_untracked().active_profile().clone();
+                        let has_bho = ctx.device.get_untracked().has_battery_optimizer;
+                        let pad_present = ctx.pad.get_untracked().present;
+                        ctx.push_to_daemon(profile, move |p| p.apply_all(has_bho, pad_present));
+                    },
                 );
-                if !was_running {
-                    status::refresh();
-                    // The daemon may have started after the app, so detect the laptop again.
-                    self.device.set_if_changed(DeviceInfo::detect());
-                    // The daemon restarted and lost its state, so write the active profile back.
-                    let profile = self.store.get_untracked().active_profile().clone();
-                    profile.apply_all(
-                        self.device.get_untracked().has_battery_optimizer,
-                        self.pad.get_untracked().present,
-                    );
-                }
             }
             daemon::Event::Disconnected => {
                 self.daemon_ok.set_if_changed(false);
@@ -283,31 +387,40 @@ impl Ctx {
     fn sync_active_profile_power(&self) {
         let plugged = self.plugged.get_untracked();
         let ac = daemon::ac_index(plugged);
-        let mode = daemon::get_power(ac);
-        let fan_rpm = daemon::get_fan_rpm(ac);
-        let brightness = daemon::get_brightness(ac);
-        self.store.update(|store| {
-            let power = store.active_profile_mut().power_mut(plugged);
-            if let Some(state) = mode {
-                power.mode = state.mode;
-                power.cpu_boost = state.cpu;
-                power.gpu_boost = state.gpu;
-            }
-            if let Some(rpm) = fan_rpm {
-                power.fan_enabled = rpm > 0;
-                if rpm > 0 {
-                    power.fan_rpm = rpm;
-                }
-            }
-            if let Some(value) = brightness {
-                power.brightness = value;
-                if value > 0 {
-                    power.brightness_saved = value;
-                }
-            }
-            let _ = store.save();
-        });
-        crate::tray::refresh();
+        let ctx = self.clone();
+        self.read_async(
+            move || {
+                (
+                    daemon::get_power(ac),
+                    daemon::get_fan_rpm(ac),
+                    daemon::get_brightness(ac),
+                )
+            },
+            move |(mode, fan_rpm, brightness)| {
+                ctx.store.update(|store| {
+                    let power = store.active_profile_mut().power_mut(plugged);
+                    if let Some(state) = mode {
+                        power.mode = state.mode;
+                        power.cpu_boost = state.cpu;
+                        power.gpu_boost = state.gpu;
+                    }
+                    if let Some(rpm) = fan_rpm {
+                        power.fan_enabled = rpm > 0;
+                        if rpm > 0 {
+                            power.fan_rpm = rpm;
+                        }
+                    }
+                    if let Some(value) = brightness {
+                        power.brightness = value;
+                        if value > 0 {
+                            power.brightness_saved = value;
+                        }
+                    }
+                    let _ = store.save();
+                });
+                crate::tray::refresh();
+            },
+        );
     }
 
     fn refresh_pad(&self) {
@@ -380,7 +493,9 @@ pub fn app(state: AppState) -> Element {
 
 #[component(rerender)]
 fn Shell(state: AppState) -> Element {
+    let dispatcher = Dispatcher::ui_thread();
     let ctx = Ctx {
+        dispatcher: dispatcher.clone(),
         store: use_signal(|| state.store.clone()),
         settings: use_signal(|| state.settings.clone()),
         plugged: use_signal(|| sensors::ac_online().unwrap_or(true)),
@@ -395,8 +510,30 @@ fn Shell(state: AppState) -> Element {
         battery_actual: use_signal(|| None),
         battery_status: use_signal(|| None),
         shortcut_error: use_signal(|| None),
+        wide: use_signal(|| false),
     };
     provide_context(ctx.clone());
+
+    // Lay the page cards out in two columns once the window is wide enough.
+    let window = use_parent_control();
+    let wide = ctx.wide;
+    use_hook(move || {
+        let Some(window) = window else { return };
+        let property = TopLevel::client_size_property().as_property();
+        // The window lives as long as the app, so the subscription is never dropped.
+        window.add_property_changed_handler(Rc::new(
+            move |e: &FerroPropertyChangedEventArgs<'_>| {
+                if std::ptr::eq(e.property(), property) {
+                    if let Some(size) = e.new_value().downcast_ref::<Size>() {
+                        wide.set_if_changed(size.width >= TWO_COLUMN_WIDTH);
+                    }
+                }
+            },
+        ));
+        if let Some(size) = window.get_value_untyped(property).downcast_ref::<Size>() {
+            wide.set_if_changed(size.width >= TWO_COLUMN_WIDTH);
+        }
+    });
     CURRENT.with(|c| *c.borrow_mut() = Some(ctx.clone()));
     let tick = use_signal(|| 0.0_f64);
     let phase = use_signal(|| Phase::Splash);
@@ -404,7 +541,6 @@ fn Shell(state: AppState) -> Element {
 
     use_hook(move || {
         // Workers report through the UI thread's dispatcher, so nothing needs polling.
-        let dispatcher = Dispatcher::ui_thread();
         status::start({
             let dispatcher = dispatcher.clone();
             move |checks| {
