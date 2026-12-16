@@ -22,6 +22,15 @@ pub const FAN_MAX_RPM: i32 = 3200;
 /// Temperatures (°C) of the points of a fan curve.
 pub const CURVE_TEMPS: [i32; 7] = [40, 50, 60, 70, 80, 90, 100];
 
+/// The name a new profile starts with: the hostname of this computer.
+pub fn default_profile_name() -> String {
+    fs::read_to_string("/proc/sys/kernel/hostname")
+        .map(|name| name.trim().to_string())
+        .ok()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Profile".into())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FanPreset {
     Low,
@@ -606,14 +615,14 @@ impl ProfileStore {
         self.profiles.iter().map(|p| p.name.clone()).collect()
     }
 
-    /// `base` if it is free, else `base 2`, `base 3`, ...
+    /// `base` if it is free, else `base 1`, `base 2`, ...
     pub fn unique_name(&self, base: &str) -> String {
         let base = base.trim();
         let base = if base.is_empty() { "Profile" } else { base };
         if self.get(base).is_none() {
             return base.to_string();
         }
-        (2..)
+        (1..)
             .map(|n| format!("{base} {n}"))
             .find(|candidate| self.get(candidate).is_none())
             .expect("an unbounded range always yields a free name")

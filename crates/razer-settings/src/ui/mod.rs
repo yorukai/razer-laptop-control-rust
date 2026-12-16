@@ -13,13 +13,14 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use ferroui_base::input::Key;
 use ferroui_base::layout::{HorizontalAlignment, Orientation, VerticalAlignment};
-use ferroui_base::media::FontWeight;
+use ferroui_base::media::{FontWeight, TextAlignment};
 use ferroui_base::styling::ThemeVariant;
 use ferroui_base::threading::{Dispatcher, DispatcherPriority, DispatcherTimer};
 use ferroui_base::{CornerRadius, FerroPropertyChangedEventArgs, Size};
 use ferroui_controls::primitives::SelectingItemsControl;
-use ferroui_controls::TopLevel;
+use ferroui_controls::{PlacementMode, TopLevel};
 use ferroui_view::prelude::*;
 use ferroui_view::use_parent_control;
 use service::comms::DaemonEvent;
@@ -754,10 +755,43 @@ fn nav_pill(
     }
 }
 
+const MENU_ADD: usize = 0;
+const MENU_RENAME: usize = 1;
+const MENU_DUPLICATE: usize = 2;
+const MENU_DELETE: usize = 3;
+const MENU_WIDTH: f64 = 190.0;
+
+/// One row of the profile menu, highlighted while the pointer is over it.
+fn menu_item(
+    index: usize,
+    label: &str,
+    enabled: bool,
+    hover: Signal<Option<usize>>,
+    on_click: impl Fn() + 'static,
+) -> Element {
+    let hovered = enabled && hover.get() == Some(index);
+    rsx! {
+        Border { key: index, background: if hovered { "#2B2B2B" } else { TRANSPARENT }, padding: (16.0, 8.0),
+            cursor: if enabled { Some(hand()) } else { None },
+            on_pointer_entered: move |_| hover.set(Some(index)),
+            on_pointer_exited: move |_| hover.set(None),
+            on_tapped: move |_| if enabled { on_click() },
+            TextBlock { text: label, font_size: 15.0, foreground: if enabled { TEXT } else { TEXT_DIM } }
+        }
+    }
+}
+
+fn menu_separator() -> Element {
+    rsx! { Border { height: 1.0, background: DIVIDER, margin: (0.0, 3.0) } }
+}
+
 #[component(rerender)]
 fn ProfileBar() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
     let (editing, draft) = (ctx.editing, ctx.draft);
+    let menu_open = use_signal(|| false);
+    let delete_open = use_signal(|| false);
+    let hover = use_signal(|| None::<usize>);
     let page = ctx.page.get();
     let store = ctx.store.get();
     let names = store.names();
@@ -767,10 +801,21 @@ fn ProfileBar() -> Element {
     let select_ctx = ctx.clone();
     let select_names = names.clone();
     let rename_ctx = ctx.clone();
-    let new_ctx = ctx.clone();
+    let add_ctx = ctx.clone();
     let dup_ctx = ctx.clone();
     let del_ctx = ctx.clone();
     let active_name = store.active.clone();
+    let commit_rename = move |ctx: &Ctx| {
+        let name = draft.get_untracked();
+        if !name.trim().is_empty() {
+            ctx.store.update(|s| {
+                s.rename_active(name.trim());
+                let _ = s.save();
+            });
+            crate::tray::refresh();
+        }
+        editing.set(false);
+    };
 
     let mut nav: Vec<Element> = Vec::new();
     if page.is_system() {
@@ -821,54 +866,105 @@ fn ProfileBar() -> Element {
         ));
     }
 
-    rsx! {
-        Border { background: BACKGROUND, padding: (16.0, 10.0), border_brush: DIVIDER, border_thickness: (0.0, 0.0, 0.0, 1.0),
-            StackPanel { spacing: 10.0,
-                Grid { column_definitions: "*,Auto,*",
-                    StackPanel { orientation: Orientation::Horizontal, spacing: 8.0, horizontal_alignment: HorizontalAlignment::Left,
-                        ComboBox { min_width: 200.0, selected_index: selected,
-                            on_changed(SelectingItemsControl::selected_index_property(), move |index: &i32| {
-                                if let Some(name) = select_names.get(*index as usize) {
-                                    if *name != select_ctx.store.get_untracked().active {
-                                        select_ctx.activate(name);
-                                    }
-                                }
-                            }),
-                            for name in names.iter() { {name.clone()} }
-                        }
-                        Border { padding: (12.0, 6.0), background: TRANSPARENT, cursor: hand(), on_tapped: move |_| {
-                            if !editing.get_untracked() { draft.set(active_name.clone()); }
-                            editing.update(|e| *e = !*e);
-                        },
-                            TextBlock { text: "•••", font_size: 18.0, foreground: TEXT }
-                        }
-                    }
-                    StackPanel { Grid.column: 1, orientation: Orientation::Horizontal, horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center,
-                        {nav}
+    let selector = if editing.get() {
+        let save_ctx = ctx.clone();
+        rsx! {
+            StackPanel { orientation: Orientation::Horizontal, spacing: 8.0,
+                TextBox { min_width: 220.0, text: draft.two_way(),
+                    on_key_down: move |e| match e.key {
+                        Key::Return => commit_rename(&rename_ctx),
+                        Key::Escape => editing.set(false),
+                        _ => {}
                     }
                 }
-                if editing.get() {
-                    StackPanel { orientation: Orientation::Horizontal, spacing: 8.0,
-                        TextBox { min_width: 220.0, text: draft.two_way() }
-                        {flat_button("Rename", true, true, move || {
-                            let name = draft.get_untracked();
-                            if !name.trim().is_empty() {
-                                rename_ctx.store.update(|s| { s.rename_active(name.trim()); let _ = s.save(); });
-                            }
-                        })}
-                        {flat_button("New", false, true, move || {
-                            let base = Profile::from_daemon("New profile");
-                            new_ctx.store.update(|s| { let name = s.add(base); s.active = name; let _ = s.save(); });
-                        })}
-                        {flat_button("Duplicate", false, true, move || {
-                            dup_ctx.store.update(|s| { let name = s.duplicate_active(); s.active = name; let _ = s.save(); });
-                        })}
-                        {flat_button("Delete", false, can_delete, move || {
-                            del_ctx.store.update(|s| { s.delete_active(); let _ = s.save(); });
-                            let active = del_ctx.store.get_untracked().active.clone();
-                            del_ctx.activate(&active);
-                        })}
+                {flat_button("Save", true, true, move || commit_rename(&save_ctx))}
+                {flat_button("Cancel", false, true, move || editing.set(false))}
+            }
+        }
+    } else {
+        rsx! {
+            ComboBox { min_width: 200.0, selected_index: selected,
+                on_changed(SelectingItemsControl::selected_index_property(), move |index: &i32| {
+                    if let Some(name) = select_names.get(*index as usize) {
+                        if *name != select_ctx.store.get_untracked().active {
+                            select_ctx.activate(name);
+                        }
                     }
+                }),
+                for name in names.iter() { {name.clone()} }
+            }
+        }
+    };
+
+    let menu = rsx! {
+        Border { background: "#0E0E0E", border_brush: BORDER, border_thickness: 1.0, width: MENU_WIDTH, padding: (0.0, 3.0),
+            StackPanel {
+                {menu_item(MENU_ADD, "Add", true, hover, move || {
+                    menu_open.set(false);
+                    add_ctx.store.update(|s| {
+                        s.add(Profile::from_daemon(&crate::profiles::default_profile_name()));
+                        let _ = s.save();
+                    });
+                    crate::tray::refresh();
+                })}
+                {menu_separator()}
+                {menu_item(MENU_RENAME, "Rename", true, hover, move || {
+                    menu_open.set(false);
+                    draft.set(active_name.clone());
+                    editing.set(true);
+                })}
+                {menu_item(MENU_DUPLICATE, "Duplicate", true, hover, move || {
+                    menu_open.set(false);
+                    dup_ctx.store.update(|s| { s.duplicate_active(); let _ = s.save(); });
+                    crate::tray::refresh();
+                })}
+                {menu_separator()}
+                {menu_item(MENU_DELETE, "Delete", can_delete, hover, move || {
+                    menu_open.set(false);
+                    delete_open.set(true);
+                })}
+            }
+        }
+    };
+
+    let delete_popup = rsx! {
+        Border { background: "#111111", border_brush: ERROR, border_thickness: 1.0, width: 360.0, padding: (28.0, 22.0),
+            StackPanel { spacing: 18.0,
+                TextBlock { text: "DELETE PROFILE", font_size: 15.0, foreground: ERROR, horizontal_alignment: HorizontalAlignment::Center }
+                TextBlock { text: "You're about to delete this profile. All settings in this profile will be deleted.",
+                    font_size: 15.0, foreground: TEXT, text_wrapping: ferroui_base::media::TextWrapping::Wrap, text_alignment: TextAlignment::Center }
+                Border { background: ERROR, padding: (28.0, 8.0), horizontal_alignment: HorizontalAlignment::Center, cursor: hand(),
+                    on_tapped: move |_| {
+                        delete_open.set(false);
+                        del_ctx.store.update(|s| { s.delete_active(); let _ = s.save(); });
+                        let active = del_ctx.store.get_untracked().active.clone();
+                        del_ctx.activate(&active);
+                    },
+                    TextBlock { text: "REMOVE", font_size: 14.0, foreground: "#FFFFFF" }
+                }
+            }
+        }
+    };
+
+    rsx! {
+        Border { background: BACKGROUND, padding: (16.0, 10.0), border_brush: DIVIDER, border_thickness: (0.0, 0.0, 0.0, 1.0),
+            Grid { column_definitions: "*,Auto,*",
+                StackPanel { orientation: Orientation::Horizontal, spacing: 8.0, horizontal_alignment: HorizontalAlignment::Left,
+                    {selector}
+                    Grid {
+                        Border { padding: (12.0, 6.0), background: TRANSPARENT, cursor: hand(), on_tapped: move |_| menu_open.update(|o| *o = !*o),
+                            TextBlock { text: "•••", font_size: 18.0, foreground: TEXT }
+                        }
+                        Popup { placement: PlacementMode::Bottom, is_open: menu_open.two_way(), is_light_dismiss_enabled: true,
+                            {menu}
+                        }
+                        Popup { placement: PlacementMode::Bottom, is_open: delete_open.two_way(), is_light_dismiss_enabled: true,
+                            {delete_popup}
+                        }
+                    }
+                }
+                StackPanel { Grid.column: 1, orientation: Orientation::Horizontal, horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center,
+                    {nav}
                 }
             }
         }
