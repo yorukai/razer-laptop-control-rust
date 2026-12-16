@@ -206,11 +206,9 @@ pub fn checkbox(
 ) -> Element {
     rsx! {
         Grid { column_definitions: "Auto,*", margin: (0.0, 6.0, 0.0, 6.0), background: TRANSPARENT, cursor: hand(), on_tapped: move |_| on_change(!checked),
-            Border { class: "hoverable", width: 22.0, height: 22.0, corner_radius: 2.0, background: FIELD, border_thickness: 1.0,
+            Border { class: "hoverable", width: 22.0, height: 22.0, corner_radius: 2.0, background: if checked { accent() } else { FIELD }, border_thickness: 1.0,
                 vertical_alignment: VerticalAlignment::Top, margin: (0.0, 0.0, 12.0, 0.0),
-                if checked {
-                    {super::icons::solid_icon(&super::icons::check_mark(), accent(), 14.0)}
-                }
+                TextBlock { text: "✓", foreground: if checked { "#000000" } else { TRANSPARENT }, font_size: 16.0, horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center }
             }
             StackPanel { Grid.column: 1,
                 {body_text(label)}
