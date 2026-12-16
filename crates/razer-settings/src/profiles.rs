@@ -431,6 +431,8 @@ pub struct Profile {
     pub keyboard: KeyboardSettings,
     pub battery: BatterySettings,
     pub cooling_pad: CoolingPadSettings,
+    /// Plugged in and on battery share one keyboard brightness.
+    pub lighting_linked: bool,
 }
 
 impl Default for Profile {
@@ -442,6 +444,7 @@ impl Default for Profile {
             keyboard: KeyboardSettings::default(),
             battery: BatterySettings::default(),
             cooling_pad: CoolingPadSettings::default(),
+            lighting_linked: false,
         }
     }
 }

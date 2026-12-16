@@ -23,7 +23,7 @@ use super::theme::{self, *};
 use super::widgets::*;
 use super::{Ctx, Page};
 use crate::daemon;
-use crate::profiles::{EffectKind, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST};
+use crate::profiles::{EffectKind, Profile, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST};
 use crate::settings;
 use crate::status::{self, Check, Level};
 
@@ -250,6 +250,25 @@ fn sized_combo(
     }
 }
 
+/// Brightness from this battery state from which the slider warns about battery life.
+const BATTERY_BRIGHTNESS_WARNING: u8 = 80;
+
+/// Sets the brightness of the given power state, or of both when the profile links them.
+fn set_brightness(profile: &mut Profile, plugged: bool, brightness: u8, saved: u8) {
+    let states: &[bool] = if profile.lighting_linked {
+        &[true, false]
+    } else if plugged {
+        &[true]
+    } else {
+        &[false]
+    };
+    for state in states {
+        let power = profile.power_mut(*state);
+        power.brightness = brightness;
+        power.brightness_saved = saved;
+    }
+}
+
 #[component(rerender)]
 fn Lighting() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
@@ -258,8 +277,11 @@ fn Lighting() -> Element {
     let profile = store.active_profile();
     let power = profile.power(plugged).clone();
     let keyboard = profile.keyboard.clone();
+    let linked = profile.lighting_linked;
+    let warn = (linked || !plugged) && power.brightness >= BATTERY_BRIGHTNESS_WARNING;
 
     let tabs_ctx = ctx.clone();
+    let link_ctx = ctx.clone();
     let switch_ctx = ctx.clone();
     let slider_ctx = ctx.clone();
     let logo_ctx = ctx.clone();
@@ -278,25 +300,43 @@ fn Lighting() -> Element {
     let system = rsx! {
         Card { width: WIDTH,
             {section_title("System Lighting")}
-                {ac_tabs(plugged, move |v| tabs_ctx.plugged.set(v))}
+                {linked_ac_tabs(plugged, linked, move |v| tabs_ctx.plugged.set(v), move || {
+                    let plugged = link_ctx.plugged.get_untracked();
+                    link_ctx.edit(
+                        |p| {
+                            p.lighting_linked = !p.lighting_linked;
+                            if p.lighting_linked {
+                                let shared = p.power(plugged).clone();
+                                set_brightness(p, plugged, shared.brightness, shared.brightness_saved);
+                            }
+                        },
+                        |p| p.apply_power(true) & p.apply_power(false),
+                    );
+                })}
                 Grid { column_definitions: "*,Auto",
                     {toggle_title("Brightness", on, true, move |value| {
                         let plugged = switch_ctx.plugged.get_untracked();
                         if (switch_ctx.store.get_untracked().active_profile().power(plugged).brightness > 0) == value { return; }
                         switch_ctx.edit(
-                            |p| { let power = p.power_mut(plugged); power.brightness = if value { power.brightness_saved.max(5) } else { 0 }; },
-                            move |p| p.apply_power(plugged),
+                            |p| {
+                                let saved = p.power(plugged).brightness_saved.max(5);
+                                set_brightness(p, plugged, if value { saved } else { 0 }, saved);
+                            },
+                            |p| p.apply_power(true) & p.apply_power(false),
                         );
                     })}
                 }
                 Border { margin: (0.0, 24.0, 0.0, 18.0),
-                    {badge_slider(i32::from(power.brightness), 0, 100, 5, "OFF", "BRIGHT", move |value| {
+                    {badge_slider(i32::from(power.brightness), (0, 100), 5, "OFF", "BRIGHT", warn, move |value| {
                         let value = value as u8;
                         let plugged = slider_ctx.plugged.get_untracked();
                         if slider_ctx.store.get_untracked().active_profile().power(plugged).brightness == value { return; }
                         slider_ctx.edit(
-                            |p| { let power = p.power_mut(plugged); power.brightness = value; if value > 0 { power.brightness_saved = value; } },
-                            move |p| p.apply_power(plugged),
+                            |p| {
+                                let saved = if value > 0 { value } else { p.power(plugged).brightness_saved };
+                                set_brightness(p, plugged, value, saved);
+                            },
+                            |p| p.apply_power(true) & p.apply_power(false),
                         );
                     })}
                 }

@@ -180,6 +180,36 @@ pub fn tab(label: &str, selected: bool, on_click: impl Fn() + 'static) -> Elemen
     }
 }
 
+/// Plugged in / on battery tabs with a chain button that merges them into one.
+pub fn linked_ac_tabs(
+    plugged: bool,
+    linked: bool,
+    on_select: impl Fn(bool) + 'static,
+    on_link: impl Fn() + 'static,
+) -> Element {
+    let on_select = Rc::new(on_select);
+    let (a, b) = (on_select.clone(), on_select);
+    let link_color = if linked { accent() } else { TEXT };
+    rsx! {
+        Border { border_brush: BORDER, border_thickness: (0.0, 0.0, 0.0, 1.0), margin: (0.0, 18.0, 0.0, 18.0),
+            Grid { column_definitions: "*,Auto",
+                StackPanel { orientation: Orientation::Horizontal,
+                    if linked {
+                        {tab("Plugged In + On Battery", true, || {})}
+                    } else {
+                        {tab("Plugged In", plugged, move || a(true))}
+                        {tab("On Battery", !plugged, move || b(false))}
+                    }
+                }
+                Border { Grid.column: 1, padding: (10.0, 6.0), cursor: hand(), background: TRANSPARENT,
+                    vertical_alignment: VerticalAlignment::Center, on_tapped: move |_| on_link(),
+                    {super::icons::icon(&super::icons::link(), link_color, 22.0)}
+                }
+            }
+        }
+    }
+}
+
 /// Plugged in / on battery tabs above a thin line.
 pub fn ac_tabs(plugged: bool, on_select: impl Fn(bool) + 'static) -> Element {
     let on_select = Rc::new(on_select);
@@ -325,11 +355,11 @@ pub fn int_slider(
 /// A slider with a value badge above the thumb, "OFF" and "BRIGHT"-style captions below.
 pub fn badge_slider(
     value: i32,
-    min: i32,
-    max: i32,
+    (min, max): (i32, i32),
     step: i32,
     low: &str,
     high: &str,
+    warn: bool,
     on_change: impl Fn(i32) + 'static,
 ) -> Element {
     const WIDTH: f64 = 520.0;
@@ -337,11 +367,14 @@ pub fn badge_slider(
     let badge_left = (fraction * (WIDTH - 20.0) - 12.0).max(0.0);
     rsx! {
         StackPanel { width: WIDTH, horizontal_alignment: HorizontalAlignment::Left,
-            Border { margin: (badge_left, 0.0, 0.0, 4.0), horizontal_alignment: HorizontalAlignment::Left, {value_badge(value.to_string())} }
+            Border { margin: (badge_left, 0.0, 0.0, 4.0), horizontal_alignment: HorizontalAlignment::Left, {value_badge(if warn { format!("{value}*") } else { value.to_string() })} }
             {int_slider(value, min, max, step, true, on_change)}
             Grid { column_definitions: "*,*",
                 TextBlock { text: low, foreground: TEXT, font_size: 14.0 }
                 TextBlock { Grid.column: 1, text: high, foreground: TEXT, font_size: 14.0, horizontal_alignment: HorizontalAlignment::Right }
+            }
+            if warn {
+                TextBlock { text: "*This setting may reduce battery life", foreground: WARNING, font_size: 13.0, margin: (0.0, 6.0, 0.0, 0.0) }
             }
         }
     }
