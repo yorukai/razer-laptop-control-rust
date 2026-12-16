@@ -102,6 +102,7 @@ fn main() {
         }
     }
     notify::set_backend(dev_manager().shortcut_notifications());
+    shortcuts::set_customize(dev_manager().customize());
     if dev_manager().global_shortcuts_enabled() {
         if let Err(error) = set_global_shortcuts(true) {
             error!("Could not restore global shortcuts at startup: {error}");
@@ -248,7 +249,13 @@ fn on_shortcut(shortcut: Shortcut) {
             ok
         }
         // These are handled by the input worker.
-        Shortcut::Touchpad | Shortcut::Reserved => return,
+        Shortcut::Touchpad => {
+            // The worker already flipped the setting; keep it and tell the app.
+            device.set_customize(shortcuts::customize());
+            events::notify(service::comms::DaemonEvent::ShortcutsStateChanged);
+            return;
+        }
+        Shortcut::Reserved => return,
     };
     if result {
         events::notify(service::comms::DaemonEvent::ShortcutsStateChanged);
@@ -747,6 +754,15 @@ pub fn process_client_request(cmd: comms::DaemonCommand) -> Option<comms::Daemon
                 result: d.set_bho_handler(is_on, threshold),
             })
         }
+        comms::DaemonCommand::SetCustomize { settings } => {
+            shortcuts::set_customize(settings);
+            Some(comms::DaemonResponse::SetCustomize {
+                result: d.set_customize(settings),
+            })
+        }
+        comms::DaemonCommand::GetCustomize => Some(comms::DaemonResponse::GetCustomize {
+            settings: d.customize(),
+        }),
         comms::DaemonCommand::SetShortcutNotifications { backend } => {
             Some(comms::DaemonResponse::SetShortcutNotifications {
                 result: d.set_shortcut_notifications(backend),

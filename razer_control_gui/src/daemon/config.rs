@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use service::comms::ShortcutNotifications;
+use service::comms::{CustomizeSettings, ShortcutNotifications};
 use std::io::prelude::*;
 use std::{env, fs, fs::File, io};
 
@@ -120,6 +120,8 @@ pub struct Configuration {
         deserialize_with = "ShortcutNotifications::deserialize_setting"
     )]
     pub shortcut_notifications: ShortcutNotifications,
+    #[serde(default)]
+    pub customize: CustomizeSettings,
 }
 
 impl Configuration {
@@ -136,6 +138,7 @@ impl Configuration {
             global_shortcuts: false,
             full_charge_once: false,
             shortcut_notifications: ShortcutNotifications::default(),
+            customize: CustomizeSettings::default(),
         }
     }
 

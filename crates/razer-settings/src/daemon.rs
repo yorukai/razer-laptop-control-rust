@@ -6,7 +6,7 @@ use std::time::Duration;
 use service::comms::{
     self, DaemonCommand, DaemonEvent, DaemonResponse, RequestError, ShortcutNotifications,
 };
-pub use service::comms::{BatteryStatus, ChargeState};
+pub use service::comms::{BatteryStatus, ChargeState, CustomizeSettings};
 
 /// Fixed AC indexes used by the daemon protocol.
 pub const AC_BATTERY: usize = 0;
@@ -158,6 +158,20 @@ pub fn set_global_shortcuts(enabled: bool) -> Result<(), String> {
         }) => Err(error.unwrap_or_else(|| "The daemon could not update global shortcuts.".into())),
         Err(error) => Err(format!("{error:?}")),
         _ => Err("The daemon returned an unexpected response.".into()),
+    }
+}
+
+pub fn set_customize(settings: CustomizeSettings) -> bool {
+    matches!(
+        send(DaemonCommand::SetCustomize { settings }),
+        Some(DaemonResponse::SetCustomize { result: true })
+    )
+}
+
+pub fn get_customize() -> Option<CustomizeSettings> {
+    match send(DaemonCommand::GetCustomize)? {
+        DaemonResponse::GetCustomize { settings } => Some(settings),
+        _ => None,
     }
 }
 

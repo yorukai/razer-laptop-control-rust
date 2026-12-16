@@ -137,6 +137,11 @@ it uses the server's configured display duration.
 | FN+B | Allow a full charge once while the Battery Health Optimizer is on |
 | FN+F | Cycle the cooling pad fan: Low, Medium, High, then the Quiet, Balanced and Performance curves |
 | FN+R | Reserved; suppressed while global shortcuts are enabled |
+| FN+F1-F12, Del, arrows | Mute, volume, previous/play/next, screen and keyboard brightness, Print Screen, Insert, Page Up/Down, Home/End |
+
+The **Customize** page of the settings app (per profile, needs global shortcuts) can make the
+multimedia keys the primary function of F1-F12, disable the touchpad, and turn on Gaming Mode,
+which swallows the Windows key, Alt+Tab and Alt+F4.
 
 Builds from a git checkout, including `./install.sh` and `razer-blade-control-git`,
 carry the commit in their version (for example `1.2.0+git.6f56a27`), while release

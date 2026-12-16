@@ -36,6 +36,32 @@ impl ShortcutNotifications {
     }
 }
 
+/// Keyboard and touchpad behaviour that is not part of a power state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomizeSettings {
+    /// The F1-F12 keys are the multimedia keys, and FN+F1-F12 are the plain function keys.
+    pub media_keys_primary: bool,
+    pub trackpad_enabled: bool,
+    pub gaming_mode: bool,
+    pub block_windows_key: bool,
+    pub block_alt_tab: bool,
+    pub block_alt_f4: bool,
+}
+
+impl Default for CustomizeSettings {
+    fn default() -> Self {
+        Self {
+            media_keys_primary: false,
+            trackpad_enabled: true,
+            gaming_mode: false,
+            block_windows_key: true,
+            block_alt_tab: true,
+            block_alt_f4: true,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 /// Represents data sent TO the daemon
 pub enum DaemonCommand {
@@ -114,6 +140,10 @@ pub enum DaemonCommand {
         enabled: bool,
     },
     GetEnableLightControl,
+    SetCustomize {
+        settings: CustomizeSettings,
+    },
+    GetCustomize,
     GetDeviceName,
     GetCoolingPadState,
     SetCoolingPadFanSpeed {
@@ -222,6 +252,12 @@ pub enum DaemonResponse {
     },
     GetEnableLightControl {
         enabled: bool,
+    },
+    SetCustomize {
+        result: bool,
+    },
+    GetCustomize {
+        settings: CustomizeSettings,
     },
     GetDeviceName {
         name: String,
@@ -333,7 +369,7 @@ pub fn create() -> Option<UnixListener> {
 /// Starts every message, so a client or daemon of another version is rejected instead of misread.
 const MAGIC: [u8; 4] = *b"RZLC";
 /// Bump this whenever `DaemonCommand` or `DaemonResponse` change.
-const PROTOCOL_VERSION: u32 = 10;
+const PROTOCOL_VERSION: u32 = 11;
 const MAX_MESSAGE_LEN: usize = 64 * 1024;
 const HEADER_LEN: usize = 12;
 /// How long a client waits for the daemon before giving up.

@@ -157,6 +157,7 @@ pub enum Page {
     Performance,
     Lighting,
     Battery,
+    Customize,
     CoolingPad,
     SettingsApp,
     SettingsGeneral,
@@ -165,7 +166,10 @@ pub enum Page {
 
 impl Page {
     fn is_system(self) -> bool {
-        matches!(self, Page::Performance | Page::Lighting | Page::Battery)
+        matches!(
+            self,
+            Page::Performance | Page::Lighting | Page::Battery | Page::Customize
+        )
     }
 
     fn is_settings(self) -> bool {
@@ -422,6 +426,16 @@ impl Ctx {
                 crate::tray::refresh();
             },
         );
+        let ctx = self.clone();
+        self.read_async(daemon::get_customize, move |settings| {
+            if let Some(settings) = settings {
+                ctx.store.update(|store| {
+                    store.active_profile_mut().customize.trackpad_enabled =
+                        settings.trackpad_enabled;
+                    let _ = store.save();
+                });
+            }
+        });
     }
 
     fn refresh_pad(&self) {
@@ -480,6 +494,7 @@ fn start_page() -> Page {
     match std::env::var("RAZER_SETTINGS_PAGE").as_deref() {
         Ok("lighting") => Page::Lighting,
         Ok("battery") => Page::Battery,
+        Ok("customize") => Page::Customize,
         Ok("pad") => Page::CoolingPad,
         Ok("settings") => Page::SettingsApp,
         Ok("general") => Page::SettingsGeneral,
@@ -839,6 +854,15 @@ fn ProfileBar() -> Element {
                 "BATTERY",
                 page == Page::Battery,
                 Page::Battery,
+                None,
+            ));
+        }
+        if ctx.device.get().has_global_shortcuts {
+            nav.push(nav_pill(
+                &ctx,
+                "CUSTOMIZE",
+                page == Page::Customize,
+                Page::Customize,
                 None,
             ));
         }

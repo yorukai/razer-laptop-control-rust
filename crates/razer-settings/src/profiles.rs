@@ -433,6 +433,7 @@ pub struct Profile {
     pub cooling_pad: CoolingPadSettings,
     /// Plugged in and on battery share one keyboard brightness.
     pub lighting_linked: bool,
+    pub customize: daemon::CustomizeSettings,
 }
 
 impl Default for Profile {
@@ -445,6 +446,7 @@ impl Default for Profile {
             battery: BatterySettings::default(),
             cooling_pad: CoolingPadSettings::default(),
             lighting_linked: false,
+            customize: daemon::CustomizeSettings::default(),
         }
     }
 }
@@ -539,6 +541,7 @@ impl Profile {
         let mut ok = self.apply_power(true);
         ok &= self.apply_power(false);
         ok &= self.keyboard.apply();
+        ok &= daemon::set_customize(self.customize);
         if has_battery_optimizer {
             ok &= self.apply_battery();
         }

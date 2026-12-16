@@ -7,9 +7,11 @@ use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, LazyLock, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+use service::comms::CustomizeSettings;
 
 use crate::kbd::keys;
 use crate::notify;
@@ -26,6 +28,25 @@ const BUS_USB: u16 = 0x03;
 const KEY_MAX: u16 = 0x2ff;
 const INPUT_EVENT_BYTES: usize = size_of::<InputEvent>();
 const PENDING_SHORTCUT_TIMEOUT: Duration = Duration::from_millis(60);
+
+static CUSTOMIZE: LazyLock<Mutex<CustomizeSettings>> =
+    LazyLock::new(|| Mutex::new(CustomizeSettings::default()));
+
+/// The settings the input worker follows; it picks up changes within 10 ms.
+pub fn customize() -> CustomizeSettings {
+    *CUSTOMIZE.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+pub fn set_customize(settings: CustomizeSettings) {
+    *CUSTOMIZE.lock().unwrap_or_else(|error| error.into_inner()) = settings;
+}
+
+const KEY_LEFTALT: u16 = 56;
+const KEY_RIGHTALT: u16 = 100;
+const KEY_LEFTMETA: u16 = 125;
+const KEY_RIGHTMETA: u16 = 126;
+const KEY_TAB: u16 = 15;
+const KEY_F4: u16 = 62;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Shortcut {
@@ -146,6 +167,11 @@ struct Worker {
     on_shortcut: fn(Shortcut),
     /// The grabbed built-in touchpad while FN+T has disabled it.
     disabled_touchpad: Option<File>,
+    touchpad_retry: Instant,
+    /// Alt keys currently held, for the gaming mode key blocks.
+    alts_down: HashSet<u16>,
+    /// Keys whose press gaming mode swallowed, so their release is swallowed too.
+    blocked_keys: HashSet<u16>,
     fn_down: bool,
     passed_keys: HashSet<u16>,
     /// Keys held with FN that are sent as another key, by original code.
@@ -180,6 +206,9 @@ impl Worker {
             virtual_keyboard,
             on_shortcut,
             disabled_touchpad: None,
+            touchpad_retry: Instant::now(),
+            alts_down: HashSet::new(),
+            blocked_keys: HashSet::new(),
             fn_down: false,
             passed_keys: HashSet::new(),
             translated_keys: HashMap::new(),
@@ -229,6 +258,7 @@ impl Worker {
                     break;
                 }
             }
+            self.sync_touchpad();
             if let Err(error) = self.flush_pending() {
                 log::error!("Forwarding keyboard events failed: {error}");
                 break;
@@ -313,10 +343,59 @@ impl Worker {
                 if event.event_type == EV_KEY && event.value == 1 {
                     keys::key_pressed(event.code);
                 }
+                if self.blocks_in_gaming_mode(&event) {
+                    continue;
+                }
                 self.handle_event(event)?;
             }
         }
         Ok(())
+    }
+
+    /// Whether gaming mode swallows this key event (Windows key, Alt+Tab, Alt+F4).
+    fn blocks_in_gaming_mode(&mut self, event: &InputEvent) -> bool {
+        if event.event_type != EV_KEY {
+            return false;
+        }
+        if matches!(event.code, KEY_LEFTALT | KEY_RIGHTALT) {
+            if event.value == 0 {
+                self.alts_down.remove(&event.code);
+            } else {
+                self.alts_down.insert(event.code);
+            }
+            return false;
+        }
+        if event.value == 0 && self.blocked_keys.remove(&event.code) {
+            return true;
+        }
+        if event.value != 0 && self.blocked_keys.contains(&event.code) {
+            return true;
+        }
+        let settings = customize();
+        if !settings.gaming_mode {
+            return false;
+        }
+        let alt = !self.alts_down.is_empty();
+        let blocked = match event.code {
+            KEY_LEFTMETA | KEY_RIGHTMETA => settings.block_windows_key,
+            KEY_TAB => alt && settings.block_alt_tab,
+            KEY_F4 => alt && settings.block_alt_f4,
+            _ => false,
+        };
+        if blocked && event.value != 0 {
+            self.blocked_keys.insert(event.code);
+        }
+        blocked
+    }
+
+    /// Whether the key is sent as its FN function, given whether FN is held. With the media
+    /// keys as primary, the F row is reversed: FN+F1-F12 are the plain function keys.
+    fn wants_translation(&self, code: u16, fn_active: bool) -> bool {
+        if customize().media_keys_primary && is_function_row(code) {
+            !fn_active
+        } else {
+            fn_active
+        }
     }
 
     fn handle_event(&mut self, event: InputEvent) -> io::Result<()> {
@@ -374,7 +453,7 @@ impl Worker {
                 });
                 return Ok(());
             }
-            if self.start_fn_combo(event.code)? {
+            if self.wants_translation(event.code, true) && self.start_fn_combo(event.code)? {
                 return self.write_key(InputEvent {
                     code: self.translated_keys[&event.code],
                     ..event
@@ -398,7 +477,9 @@ impl Worker {
         }
         if let Some(pending) = self.pending.take() {
             let mut press = pending.press;
-            if (pending.fn_seen || self.fn_down) && self.start_fn_combo(pending.code)? {
+            if self.wants_translation(pending.code, pending.fn_seen || self.fn_down)
+                && self.start_fn_combo(pending.code)?
+            {
                 press.code = self.translated_keys[&pending.code];
                 if pending.release.is_some() {
                     self.translated_keys.remove(&pending.code);
@@ -447,24 +528,37 @@ impl Worker {
         Ok(())
     }
 
+    /// FN+T: flips the setting; `sync_touchpad` applies it.
+    fn toggle_touchpad(&mut self) {
+        let mut settings = customize();
+        settings.trackpad_enabled = !settings.trackpad_enabled;
+        set_customize(settings);
+        let message = if settings.trackpad_enabled {
+            "Touchpad enabled"
+        } else {
+            "Touchpad disabled"
+        };
+        log::info!("{message}");
+        notify::shortcut(message);
+        (self.on_shortcut)(Shortcut::Touchpad);
+    }
+
     /// Disables the touchpad by grabbing it exclusively, so no desktop receives its input.
     /// Closing the grabbed device enables it again.
-    fn toggle_touchpad(&mut self) {
-        if self.disabled_touchpad.take().is_some() {
-            log::info!("Touchpad enabled");
-            notify::shortcut("Touchpad enabled");
-            return;
-        }
-        match find_touchpad().and_then(|touchpad| {
-            set_grab(&touchpad, true)?;
-            Ok(touchpad)
-        }) {
-            Ok(touchpad) => {
-                log::info!("Touchpad disabled");
-                notify::shortcut("Touchpad disabled");
-                self.disabled_touchpad = Some(touchpad);
+    fn sync_touchpad(&mut self) {
+        if customize().trackpad_enabled {
+            self.disabled_touchpad = None;
+        } else if self.disabled_touchpad.is_none() && self.touchpad_retry <= Instant::now() {
+            match find_touchpad().and_then(|touchpad| {
+                set_grab(&touchpad, true)?;
+                Ok(touchpad)
+            }) {
+                Ok(touchpad) => self.disabled_touchpad = Some(touchpad),
+                Err(error) => {
+                    log::warn!("Could not disable the touchpad: {error}");
+                    self.touchpad_retry = Instant::now() + Duration::from_secs(2);
+                }
             }
-            Err(error) => log::warn!("Could not disable the touchpad: {error}"),
         }
     }
 
@@ -580,6 +674,10 @@ fn shortcut_for_key(code: u16) -> Option<Shortcut> {
         87 => Some(Shortcut::KeyboardBrightnessUp),   // F11
         _ => None,
     }
+}
+
+fn is_function_row(code: u16) -> bool {
+    matches!(code, 59..=68 | 87 | 88)
 }
 
 fn is_fn_combo_key(code: u16) -> bool {

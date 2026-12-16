@@ -53,6 +53,7 @@ pub fn PageHost() -> Element {
         Page::Performance => rsx! { Performance {} },
         Page::Lighting => rsx! { Lighting {} },
         Page::Battery => rsx! { Battery {} },
+        Page::Customize => rsx! { Customize {} },
         Page::CoolingPad => rsx! { CoolingPad {} },
         Page::SettingsApp => rsx! { SettingsApp {} },
         Page::SettingsGeneral => rsx! { SettingsGeneral {} },
@@ -464,6 +465,82 @@ fn Battery() -> Element {
         }
     };
     card_grid(vec![status, optimizer])
+}
+
+fn edit_customize(ctx: &Ctx, change: impl FnOnce(&mut daemon::CustomizeSettings)) {
+    ctx.edit(
+        |p| change(&mut p.customize),
+        |p| daemon::set_customize(p.customize),
+    );
+}
+
+#[component(rerender)]
+fn Customize() -> Element {
+    let ctx = use_context::<Ctx>().expect("context");
+    let settings = ctx.store.get().active_profile().customize;
+    let enabled = ctx.shortcuts_enabled();
+    let keys_ctx = ctx.clone();
+    let media_ctx = ctx.clone();
+    let pad_ctx = ctx.clone();
+    let game_ctx = ctx.clone();
+    let win_ctx = ctx.clone();
+    let tab_ctx = ctx.clone();
+    let f4_ctx = ctx.clone();
+
+    let function_keys = rsx! {
+        Card { width: WIDTH,
+            {section_title("Function Key Primary")}
+            StackPanel { margin: (0.0, 12.0, 0.0, 0.0),
+                {radio("Function keys", "F1-F12 are the function keys, FN+F1-F12 are the multimedia keys.", !settings.media_keys_primary, move || {
+                    edit_customize(&keys_ctx, |c| c.media_keys_primary = false);
+                })}
+                {radio("Multimedia keys", "F1-F12 are the multimedia keys, FN+F1-F12 are the function keys.", settings.media_keys_primary, move || {
+                    edit_customize(&media_ctx, |c| c.media_keys_primary = true);
+                })}
+            }
+        }
+    };
+    let trackpad = rsx! {
+        Card { width: WIDTH,
+            Grid { column_definitions: "*,Auto",
+                {toggle_title("Trackpad", settings.trackpad_enabled, enabled, move |on| {
+                    edit_customize(&pad_ctx, |c| c.trackpad_enabled = on);
+                })}
+                Border { Grid.column: 1, {key_hint("FN", "T")} }
+            }
+        }
+    };
+    let gaming = rsx! {
+        Card { width: WIDTH,
+            {toggle_title("Gaming Mode", settings.gaming_mode, enabled, move |on| {
+                edit_customize(&game_ctx, |c| c.gaming_mode = on);
+            })}
+            Border { margin: (0.0, 14.0, 0.0, 8.0), {body_text("Disables the selected key combinations while you play.")} }
+            Border { is_enabled: enabled && settings.gaming_mode, opacity: if settings.gaming_mode { 1.0 } else { 0.5 },
+                StackPanel {
+                    {checkbox("Disable Windows key", None, settings.block_windows_key, move |on| {
+                        edit_customize(&win_ctx, |c| c.block_windows_key = on);
+                    })}
+                    {checkbox("Disable Alt + Tab", None, settings.block_alt_tab, move |on| {
+                        edit_customize(&tab_ctx, |c| c.block_alt_tab = on);
+                    })}
+                    {checkbox("Disable Alt + F4", None, settings.block_alt_f4, move |on| {
+                        edit_customize(&f4_ctx, |c| c.block_alt_f4 = on);
+                    })}
+                }
+            }
+        }
+    };
+    let note = rsx! {
+        Border { width: WIDTH, margin: (0.0, 0.0, 0.0, 12.0),
+            {dim_text("These settings need global shortcuts. Enable them under Settings > App.", 13.0)}
+        }
+    };
+    let mut cards = vec![function_keys, trackpad, gaming];
+    if !enabled {
+        cards.insert(0, note);
+    }
+    card_grid(cards)
 }
 
 /// The battery level and whether it charges, so a limit that stops charging too early shows.

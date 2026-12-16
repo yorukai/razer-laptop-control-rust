@@ -9,7 +9,7 @@ use razer_laptop::razer_devices;
 use razer_laptop::razer_hidapi::RazerHidapi;
 use razer_laptop::razer_hidapi::RazerPacket;
 use service::comms::{
-    BatteryStatus, ChargeState, DaemonEvent, LimitRestore, ShortcutNotifications,
+    BatteryStatus, ChargeState, CustomizeSettings, DaemonEvent, LimitRestore, ShortcutNotifications,
 };
 use service::SupportedDevice;
 use std::{ffi::CString, io, time};
@@ -279,6 +279,23 @@ impl DeviceManager {
     pub fn global_shortcuts_enabled(&mut self) -> bool {
         self.get_config()
             .is_some_and(|config| config.global_shortcuts)
+    }
+
+    pub fn customize(&mut self) -> CustomizeSettings {
+        self.get_config()
+            .map_or_else(CustomizeSettings::default, |config| config.customize)
+    }
+
+    pub fn set_customize(&mut self, settings: CustomizeSettings) -> bool {
+        let Some(config) = self.get_config() else {
+            return false;
+        };
+        config.customize = settings;
+        if let Err(error) = config.write_to_file() {
+            warn!("Could not save the customize settings: {error}");
+            return false;
+        }
+        true
     }
 
     pub fn shortcut_notifications(&mut self) -> ShortcutNotifications {
