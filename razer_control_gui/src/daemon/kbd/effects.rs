@@ -160,21 +160,45 @@ impl Clone for WaveGradient {
 /// BREATHING (1 Colour) KEYBOARD EFFECT
 /// 1 colour, fading in and out
 ///
-#[derive(Copy, Clone)]
+#[derive(Clone)]
 pub struct BreathSingle {
-    args: [u8; 4],
+    /// Colour, duration, and optionally a second colour and a mode (0 one colour, 1 two, 2 random).
+    args: Vec<u8>,
     kbd: board::KeyboardData,
     step_duration_ms: u128,
     static_start_ms: u128,
     curr_step: u8, // Step 0 = Off, 1 = increasing, 2 = On, 3 = decreasing
+    cycle: u32,
+    random: Random,
     target_colour: board::AnimatorKeyColour,
     current_colour: board::AnimatorKeyColour,
     animator_step_colour: board::AnimatorKeyColour,
 }
 
+impl BreathSingle {
+    /// Picks the colour of the breath that starts now.
+    fn start_cycle(&mut self) {
+        let mode = self.args.get(7).copied().unwrap_or(0);
+        let (r, g, b) = match mode {
+            2 => hue_colour(self.random.next()),
+            1 if self.cycle % 2 == 1 => colour_arg(&self.args, 4),
+            _ => colour_arg(&self.args, 0),
+        };
+        let steps = self.step_duration_ms as f32 / ANIMATION_SLEEP_MS as f32;
+        self.target_colour = board::AnimatorKeyColour::new_u(r, g, b);
+        self.animator_step_colour = board::AnimatorKeyColour::new_f(
+            f32::from(r) / steps,
+            f32::from(g) / steps,
+            f32::from(b) / steps,
+        );
+    }
+}
+
 impl Effect for BreathSingle {
     fn create(args: Vec<u8>) -> Option<Box<dyn Effect>> {
-        let args: [u8; 4] = args_array(&args)?;
+        if args.len() != 4 && args.len() != 8 {
+            return None;
+        }
         // A zero duration would divide by zero below and stall the animation.
         if args[3] == 0 {
             return None;
@@ -182,20 +206,20 @@ impl Effect for BreathSingle {
         let mut k = board::KeyboardData::new();
         let cycle_duration_ms = args[3] as f32 * 100.0;
         k.set_kbd_colour(0, 0, 0); // Sets all keyboard lights off initially
-        Some(Box::new(BreathSingle {
+        let mut effect = BreathSingle {
             args,
             kbd: k,
             step_duration_ms: cycle_duration_ms as u128,
             static_start_ms: get_millis(),
             curr_step: 0,
-            target_colour: board::AnimatorKeyColour::new_u(args[0], args[1], args[2]),
+            cycle: 0,
+            random: Random::new(),
+            target_colour: board::AnimatorKeyColour::new_u(0, 0, 0),
             current_colour: board::AnimatorKeyColour::new_u(0, 0, 0),
-            animator_step_colour: board::AnimatorKeyColour::new_f(
-                args[0] as f32 / (cycle_duration_ms / ANIMATION_SLEEP_MS as f32),
-                args[1] as f32 / (cycle_duration_ms / ANIMATION_SLEEP_MS as f32),
-                args[2] as f32 / (cycle_duration_ms / ANIMATION_SLEEP_MS as f32),
-            ),
-        }))
+            animator_step_colour: board::AnimatorKeyColour::new_u(0, 0, 0),
+        };
+        effect.start_cycle();
+        Some(Box::new(effect))
     }
 
     fn update(&mut self) -> board::KeyboardData {
@@ -226,6 +250,8 @@ impl Effect for BreathSingle {
                 let target = board::AnimatorKeyColour::new_u(0, 0, 0);
                 if self.current_colour <= target {
                     self.curr_step = 0;
+                    self.cycle = self.cycle.wrapping_add(1);
+                    self.start_cycle();
                     self.static_start_ms = get_millis();
                 }
             }
@@ -238,7 +264,7 @@ impl Effect for BreathSingle {
 
     fn save(&mut self) -> EffectSave {
         EffectSave {
-            args: self.args.to_vec(),
+            args: self.args.clone(),
             name: String::from("Breathing Single"),
         }
     }
@@ -340,6 +366,7 @@ fn centre_offset(row: usize, col: usize) -> (f32, f32) {
 }
 
 /// A small xorshift generator; the effects only need visual randomness.
+#[derive(Clone, Copy)]
 struct Random(u64);
 
 impl Random {
@@ -357,6 +384,20 @@ impl Random {
 
 fn no_args(args: &[u8]) -> Option<Vec<u8>> {
     args.is_empty().then(Vec::new)
+}
+
+/// No arguments, or one direction flag (0 or 1); older saves have none.
+fn direction_args(args: &[u8]) -> Option<(Vec<u8>, bool)> {
+    match args {
+        [] => Some((Vec::new(), false)),
+        [flag @ (0 | 1)] => Some((args.to_vec(), *flag == 1)),
+        _ => None,
+    }
+}
+
+/// A colour for the n-th step of a random sequence, spread evenly around the hues.
+fn random_hue(n: f32) -> Rgb {
+    hue_colour(n * 0.618_034)
 }
 
 ///
@@ -392,20 +433,23 @@ animated_effect!(SpectrumCycling, "Spectrum Cycling");
 pub struct Wave {
     kbd: board::KeyboardData,
     args: Vec<u8>,
+    reverse: bool,
     start_ms: u128,
 }
 
 impl Wave {
     fn new(args: &[u8]) -> Option<Self> {
+        let (args, reverse) = direction_args(args)?;
         Some(Self {
             kbd: board::KeyboardData::new(),
-            args: no_args(args)?,
+            args,
+            reverse,
             start_ms: get_millis(),
         })
     }
 
     fn render(&mut self) {
-        let shift = elapsed(self.start_ms) / 4.0;
+        let shift = elapsed(self.start_ms) / if self.reverse { -4.0 } else { 4.0 };
         for col in 0..COLS {
             let (r, g, b) = hue_colour(col as f32 / COLS as f32 - shift);
             self.kbd.set_col_colour(col, r, g, b);
@@ -421,20 +465,23 @@ animated_effect!(Wave, "Wave");
 pub struct Wheel {
     kbd: board::KeyboardData,
     args: Vec<u8>,
+    counter_clockwise: bool,
     start_ms: u128,
 }
 
 impl Wheel {
     fn new(args: &[u8]) -> Option<Self> {
+        let (args, counter_clockwise) = direction_args(args)?;
         Some(Self {
             kbd: board::KeyboardData::new(),
-            args: no_args(args)?,
+            args,
+            counter_clockwise,
             start_ms: get_millis(),
         })
     }
 
     fn render(&mut self) {
-        let turn = elapsed(self.start_ms) / 3.0;
+        let turn = elapsed(self.start_ms) / if self.counter_clockwise { -3.0 } else { 3.0 };
         for row in 0..ROWS {
             for col in 0..COLS {
                 let (x, y) = centre_offset(row, col);
@@ -452,13 +499,16 @@ animated_effect!(Wheel, "Wheel");
 ///
 pub struct Tidal {
     kbd: board::KeyboardData,
+    /// Two colours, then optionally a random-colours flag and a direction (1 = outside in).
     args: Vec<u8>,
     start_ms: u128,
 }
 
 impl Tidal {
     fn new(args: &[u8]) -> Option<Self> {
-        let args: [u8; 6] = args_array(args)?;
+        if args.len() != 6 && args.len() != 8 {
+            return None;
+        }
         Some(Self {
             kbd: board::KeyboardData::new(),
             args: args.to_vec(),
@@ -468,12 +518,20 @@ impl Tidal {
 
     fn render(&mut self) {
         let (first, second) = (colour_arg(&self.args, 0), colour_arg(&self.args, 3));
+        let random = self.args.get(6) == Some(&1);
+        let inward = self.args.get(7) == Some(&1);
         let time = elapsed(self.start_ms);
         for row in 0..ROWS {
             for col in 0..COLS {
                 let (x, y) = centre_offset(row, col);
-                let phase = x.hypot(y) / 5.0 - time / 2.0;
+                let phase = x.hypot(y) / 5.0 - if inward { -time } else { time } / 2.0;
                 let t = 0.5 + 0.5 * (phase * TAU).sin();
+                let (first, second) = if random {
+                    let wave = phase.floor();
+                    (random_hue(wave), random_hue(wave + 0.5))
+                } else {
+                    (first, second)
+                };
                 self.kbd.set_key_colour(row, col, mix(first, second, t));
             }
         }
@@ -540,16 +598,26 @@ pub struct Starlight {
     /// Start time and colour of the star on each key.
     stars: [[Option<(u128, Rgb)>; COLS]; ROWS],
     random: Random,
+    duration_ms: u128,
 }
 
 const STAR_MS: u128 = 1600;
 
 impl Starlight {
+    /// Two colours, then optionally a random-colours flag and a duration in 0.1 s.
     fn new(args: &[u8]) -> Option<Self> {
-        let args: [u8; 6] = args_array(args)?;
+        if args.len() != 6 && args.len() != 8 {
+            return None;
+        }
+        let duration_ms = match args.get(7) {
+            Some(0) => return None,
+            Some(tenths) => u128::from(*tenths) * 100,
+            None => STAR_MS,
+        };
         Some(Self {
             kbd: board::KeyboardData::new(),
             args: args.to_vec(),
+            duration_ms,
             stars: [[None; COLS]; ROWS],
             random: Random::new(),
         })
@@ -557,19 +625,24 @@ impl Starlight {
 
     fn render(&mut self) {
         let now = get_millis();
+        let duration_ms = self.duration_ms;
         let colours = [colour_arg(&self.args, 0), colour_arg(&self.args, 3)];
         for row in 0..ROWS {
             for col in 0..COLS {
                 let star = &mut self.stars[row][col];
-                if star.is_some_and(|(start, _)| now - start >= STAR_MS) {
+                if star.is_some_and(|(start, _)| now - start >= duration_ms) {
                     *star = None;
                 }
                 if star.is_none() && self.random.next() < 0.015 {
-                    let colour = colours[usize::from(self.random.next() < 0.5)];
+                    let colour = if self.args.get(6) == Some(&1) {
+                        hue_colour(self.random.next())
+                    } else {
+                        colours[usize::from(self.random.next() < 0.5)]
+                    };
                     *star = Some((now, colour));
                 }
                 let colour = star.map_or((0, 0, 0), |(start, colour)| {
-                    let age = (now - start) as f32 / STAR_MS as f32;
+                    let age = (now - start) as f32 / duration_ms as f32;
                     scale(colour, 1.0 - (2.0 * age - 1.0).abs())
                 });
                 self.kbd.set_key_colour(row, col, colour);
@@ -586,17 +659,25 @@ animated_effect!(Starlight, "Starlight");
 pub struct Reactive {
     kbd: board::KeyboardData,
     args: Vec<u8>,
+    fade_ms: f32,
     _listening: keys::Listening,
 }
 
 const REACTIVE_MS: f32 = 1000.0;
 
 impl Reactive {
+    /// A colour, then optionally the fade duration in 0.1 s.
     fn new(args: &[u8]) -> Option<Self> {
-        let args: [u8; 3] = args_array(args)?;
+        let fade_ms = match args {
+            [_, _, _] => REACTIVE_MS,
+            [_, _, _, 0] => return None,
+            [_, _, _, tenths] => f32::from(*tenths) * 100.0,
+            _ => return None,
+        };
         Some(Self {
             kbd: board::KeyboardData::new(),
             args: args.to_vec(),
+            fade_ms,
             _listening: keys::listen(),
         })
     }
@@ -606,7 +687,7 @@ impl Reactive {
         let colour = colour_arg(&self.args, 0);
         let mut level = [[0.0f32; COLS]; ROWS];
         for press in keys::recent() {
-            let fade = 1.0 - (now - press.at_ms) as f32 / REACTIVE_MS;
+            let fade = 1.0 - (now - press.at_ms) as f32 / self.fade_ms;
             level[press.row][press.col] = level[press.row][press.col].max(fade);
         }
         for (row, levels) in level.iter().enumerate() {

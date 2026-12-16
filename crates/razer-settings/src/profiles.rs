@@ -229,9 +229,33 @@ impl EffectKind {
             self,
             EffectKind::StaticGradient
                 | EffectKind::WaveGradient
+                | EffectKind::Breathing
                 | EffectKind::Starlight
                 | EffectKind::Tidal
         )
+    }
+
+    /// Whether the effect can pick its own random colours instead of the chosen ones.
+    pub fn uses_random(self) -> bool {
+        matches!(
+            self,
+            EffectKind::Breathing | EffectKind::Starlight | EffectKind::Tidal
+        )
+    }
+
+    /// Whether the effect has a duration (fade time) setting.
+    pub fn uses_duration(self) -> bool {
+        matches!(self, EffectKind::Reactive | EffectKind::Starlight)
+    }
+
+    /// The labels of the direction options: the default direction, then the reversed one.
+    pub fn directions(self) -> Option<[&'static str; 2]> {
+        match self {
+            EffectKind::Tidal => Some(["Inside out", "Outside in"]),
+            EffectKind::Wave => Some(["Right", "Left"]),
+            EffectKind::Wheel => Some(["Clockwise", "Counter Clockwise"]),
+            _ => None,
+        }
     }
 
     /// A short explanation for effects that depend on more than colours.
@@ -268,7 +292,16 @@ pub struct KeyboardSettings {
     pub effect: EffectKind,
     pub color1: [u8; 3],
     pub color2: [u8; 3],
+    /// Use a random colour instead of the chosen ones, for effects that support it.
+    pub random_color: bool,
+    /// How long a key stays lit, in tenths of a second.
+    pub duration: u8,
+    /// Run in the reverse of the default direction.
+    pub reverse: bool,
 }
+
+/// The duration range of the effects that have one, in tenths of a second.
+pub const EFFECT_DURATION_RANGE: (u8, u8) = (5, 30);
 
 impl Default for KeyboardSettings {
     fn default() -> Self {
@@ -276,6 +309,9 @@ impl Default for KeyboardSettings {
             effect: EffectKind::Static,
             color1: [0, 255, 0],
             color2: [0, 0, 255],
+            random_color: false,
+            duration: 16,
+            reverse: false,
         }
     }
 }
@@ -284,18 +320,29 @@ impl KeyboardSettings {
     pub fn apply(&self) -> bool {
         let [r, g, b] = self.color1;
         let [r2, g2, b2] = self.color2;
+        let random = u8::from(self.random_color);
+        let duration = self
+            .duration
+            .clamp(EFFECT_DURATION_RANGE.0, EFFECT_DURATION_RANGE.1);
+        let reverse = u8::from(self.reverse);
         let params = match self.effect {
-            EffectKind::Static | EffectKind::Reactive | EffectKind::Ripple => vec![r, g, b],
-            EffectKind::StaticGradient
-            | EffectKind::WaveGradient
-            | EffectKind::Starlight
-            | EffectKind::Tidal => vec![r, g, b, r2, g2, b2],
-            EffectKind::Breathing => vec![r, g, b, 10],
-            EffectKind::AudioMeter
-            | EffectKind::Fire
-            | EffectKind::SpectrumCycling
-            | EffectKind::Wave
-            | EffectKind::Wheel => vec![],
+            EffectKind::Static | EffectKind::Ripple => vec![r, g, b],
+            EffectKind::Reactive => vec![r, g, b, duration],
+            EffectKind::StaticGradient | EffectKind::WaveGradient => vec![r, g, b, r2, g2, b2],
+            EffectKind::Starlight => vec![r, g, b, r2, g2, b2, random, duration],
+            EffectKind::Tidal => vec![r, g, b, r2, g2, b2, random, reverse],
+            EffectKind::Breathing => vec![
+                r,
+                g,
+                b,
+                10,
+                r2,
+                g2,
+                b2,
+                if self.random_color { 2 } else { 1 },
+            ],
+            EffectKind::Wave | EffectKind::Wheel => vec![reverse],
+            EffectKind::AudioMeter | EffectKind::Fire | EffectKind::SpectrumCycling => vec![],
         };
         daemon::set_effect(self.effect.daemon_name(), params)
     }

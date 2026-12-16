@@ -23,7 +23,9 @@ use super::theme::{self, *};
 use super::widgets::*;
 use super::{Ctx, Page};
 use crate::daemon;
-use crate::profiles::{EffectKind, Profile, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST};
+use crate::profiles::{
+    EffectKind, Profile, EFFECT_DURATION_RANGE, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST,
+};
 use crate::settings;
 use crate::status::{self, Check, Level};
 
@@ -287,6 +289,13 @@ fn Lighting() -> Element {
     let slider_ctx = ctx.clone();
     let logo_ctx = ctx.clone();
     let effect_ctx = ctx.clone();
+    let random_ctx = ctx.clone();
+    let duration_ctx = ctx.clone();
+    let direction_ctx = ctx.clone();
+    let random = keyboard.effect.uses_random() && keyboard.random_color;
+    let duration = keyboard
+        .duration
+        .clamp(EFFECT_DURATION_RANGE.0, EFFECT_DURATION_RANGE.1);
     let on = power.brightness > 0;
     let selected = EffectKind::ALL
         .iter()
@@ -353,21 +362,43 @@ fn Lighting() -> Element {
     };
     let keyboard = rsx! {
         Card { width: WIDTH,
-            {section_title("Keyboard Lighting")}
+            {section_title("Effects")}
             StackPanel { spacing: 16.0, margin: (0.0, 16.0, 0.0, 0.0),
                     {setting_row("Effect", combo(selected, effects, move |i| {
                         let Some(kind) = EffectKind::ALL.get(i).copied() else { return };
                         if effect_ctx.store.get_untracked().active_profile().keyboard.effect == kind { return; }
                         effect_ctx.edit(|p| p.keyboard.effect = kind, |p| p.keyboard.apply());
                     }))}
-                    if keyboard.effect.uses_color() {
-                        {setting_row("Color", rsx! { ColorField { target: ColorTarget::Keyboard1 } })}
+                    if keyboard.effect.uses_color() && !random {
+                        {setting_row(if keyboard.effect.uses_second_color() { "Color 1" } else { "Color" }, rsx! { ColorField { target: ColorTarget::Keyboard1 } })}
+                    }
+                    if keyboard.effect.uses_second_color() && !random {
+                        {setting_row("Color 2", rsx! { ColorField { target: ColorTarget::Keyboard2 } })}
+                    }
+                    if keyboard.effect.uses_random() {
+                        {checkbox("Random color", None, keyboard.random_color, move |on| {
+                            random_ctx.edit(|p| p.keyboard.random_color = on, |p| p.keyboard.apply());
+                        })}
+                    }
+                    if keyboard.effect.uses_duration() {
+                        {setting_row("Duration", rsx! {
+                            Grid { column_definitions: "*,Auto", column_spacing: 10.0,
+                                {int_slider(i32::from(duration), i32::from(EFFECT_DURATION_RANGE.0), i32::from(EFFECT_DURATION_RANGE.1), 1, true, move |value| {
+                                    let value = value as u8;
+                                    if duration_ctx.store.get_untracked().active_profile().keyboard.duration == value { return; }
+                                    duration_ctx.edit(|p| p.keyboard.duration = value, |p| p.keyboard.apply());
+                                })}
+                                TextBlock { Grid.column: 1, text: format!("{:.1}s", f64::from(duration) / 10.0), foreground: TEXT, vertical_alignment: VerticalAlignment::Center }
+                            }
+                        })}
+                    }
+                    if let Some(labels) = keyboard.effect.directions() {
+                        {setting_row("Direction", segmented(&labels, usize::from(keyboard.reverse), move |index| {
+                            direction_ctx.edit(|p| p.keyboard.reverse = index == 1, |p| p.keyboard.apply());
+                        }))}
                     }
                     if let Some(note) = keyboard.effect.note() {
                         {dim_text(note, 13.0)}
-                    }
-                    if keyboard.effect.uses_second_color() {
-                        {setting_row("Second color", rsx! { ColorField { target: ColorTarget::Keyboard2 } })}
                     }
                 }
         }
