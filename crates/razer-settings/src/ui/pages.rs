@@ -220,6 +220,15 @@ const COMBO_VISIBLE_ROWS: f64 = 7.0;
 const COMBO_POPUP_CHROME: f64 = 10.0;
 
 fn combo(selected: i32, items: Vec<String>, on_select: impl Fn(usize) + 'static) -> Element {
+    sized_combo(220.0, selected, items, on_select)
+}
+
+fn sized_combo(
+    width: f64,
+    selected: i32,
+    items: Vec<String>,
+    on_select: impl Fn(usize) + 'static,
+) -> Element {
     let items: Vec<Element> = items
         .into_iter()
         .map(|item| {
@@ -232,7 +241,7 @@ fn combo(selected: i32, items: Vec<String>, on_select: impl Fn(usize) + 'static)
         .collect();
     let max_height = COMBO_VISIBLE_ROWS * (COMBO_ROW_CONTENT + 12.0) + COMBO_POPUP_CHROME;
     rsx! {
-        ComboBox { min_width: 220.0, selected_index: selected, max_drop_down_height: max_height,
+        ComboBox { min_width: width, selected_index: selected, max_drop_down_height: max_height,
             on_changed(SelectingItemsControl::selected_index_property(), move |index: &i32| {
                 if *index >= 0 { on_select(*index as usize) }
             }),
@@ -377,7 +386,7 @@ fn Battery() -> Element {
             })}
             Border { margin: (0.0, 14.0, 0.0, 14.0), {body_text("Battery will stop charging when it has reached the limit (%).")} }
             StackPanel { orientation: Orientation::Horizontal, spacing: 10.0,
-                {combo(selected, items, move |i| apply(&combo_ctx, THRESHOLDS[i]))}
+                {sized_combo(110.0, selected, items, move |i| apply(&combo_ctx, THRESHOLDS[i]))}
                 TextBlock { text: "%", foreground: TEXT, vertical_alignment: VerticalAlignment::Center }
             }
             Grid { column_definitions: "50*,30*,20*", margin: (0.0, 30.0, 0.0, 0.0),

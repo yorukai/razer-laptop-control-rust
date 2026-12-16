@@ -173,7 +173,7 @@ pub fn checkbox(
 /// A text tab with a bottom line ("Plugged In" / "On Battery").
 pub fn tab(label: &str, selected: bool, on_click: impl Fn() + 'static) -> Element {
     rsx! {
-        Border { background: if selected { BACKGROUND } else { CARD }, border_brush: if selected { accent() } else { BORDER }, border_thickness: 1.0, padding: (16.0, 9.0),
+        Border { background: if selected { BACKGROUND } else { CARD }, border_brush: if selected { accent() } else { BORDER }, border_thickness: if selected { (1.0, 1.0, 1.0, 0.0) } else { (1.0, 1.0, 1.0, 1.0) }, padding: (16.0, 9.0),
             cursor: hand(), on_tapped: move |_| on_click(),
             TextBlock { text: label, foreground: if selected { accent() } else { TEXT }, font_size: 15.0 }
         }
