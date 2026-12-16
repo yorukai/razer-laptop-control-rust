@@ -1,6 +1,7 @@
 // The rsx! macro expands loops into closures that clippy flags as redundant.
 
 mod daemon;
+mod gpu;
 mod instance;
 mod profiles;
 mod sensors;

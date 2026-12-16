@@ -143,6 +143,9 @@ The **Customize** page of the settings app (per profile, needs global shortcuts)
 multimedia keys the primary function of F1-F12, disable the touchpad, and turn on Gaming Mode,
 which swallows the Windows key, Alt+Tab and Alt+F4.
 
+It also has a **GPU Mode** switch (NVIDIA Optimus or Dedicated GPU only). The firmware MUX has no
+known Linux interface, so this needs `supergfxctl` or `envycontrol` installed, and a reboot applies it.
+
 Builds from a git checkout, including `./install.sh` and `razer-blade-control-git`,
 carry the commit in their version (for example `1.2.0+git.6f56a27`), while release
 builds show the plain version. Check what is installed with `razer-settings --version`,

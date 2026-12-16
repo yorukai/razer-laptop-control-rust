@@ -23,6 +23,7 @@ use super::theme::{self, *};
 use super::widgets::*;
 use super::{Ctx, Page};
 use crate::daemon;
+use crate::gpu::{Backend, GpuMode};
 use crate::profiles::{
     EffectKind, Profile, EFFECT_DURATION_RANGE, POWER_MODE_CUSTOM, POWER_MODE_HYPERBOOST,
 };
@@ -498,6 +499,59 @@ fn Battery() -> Element {
     card_grid(vec![status, optimizer])
 }
 
+#[component(rerender)]
+fn GpuModeCard() -> Element {
+    let ctx = use_context::<Ctx>().expect("context");
+    let backend = use_hook(Backend::detect);
+    let mode = use_signal(|| None::<GpuMode>);
+    let message = use_signal(String::new);
+    let load_ctx = ctx.clone();
+    use_hook(move || {
+        if let Some(backend) = backend {
+            load_ctx.read_async(move || backend.current(), move |current| mode.set(current));
+        }
+    });
+    let current = mode.get();
+    let option = |label: &'static str, note: &'static str, target: GpuMode| {
+        let ctx = ctx.clone();
+        radio(label, note, current == Some(target), move || {
+            let Some(backend) = backend else { return };
+            if mode.get_untracked() == Some(target) {
+                return;
+            }
+            message.set("Switching GPU mode...".into());
+            ctx.read_async(
+                move || backend.set(target),
+                move |result| match result {
+                    Ok(()) => {
+                        mode.set(Some(target));
+                        message.set("Reboot to apply the new GPU mode.".into());
+                    }
+                    Err(error) => message.set(error),
+                },
+            );
+        })
+    };
+    let note = match backend {
+        Some(_) => message.get(),
+        None => "Install supergfxctl or EnvyControl to switch the GPU mode.".into(),
+    };
+    rsx! {
+        Card { width: WIDTH,
+            {section_title("GPU Mode")}
+            Border { margin: (0.0, 12.0, 0.0, 0.0), is_enabled: backend.is_some(), opacity: if backend.is_some() { 1.0 } else { 0.5 },
+                StackPanel {
+                    {option("NVIDIA® Optimus™", "Switches between the integrated and the NVIDIA GPU as needed.", GpuMode::Optimus)}
+                    {option("Dedicated GPU only", "The NVIDIA GPU is always used. Uses more power.", GpuMode::Dedicated)}
+                }
+            }
+            if !note.is_empty() {
+                Border { margin: (0.0, 8.0, 0.0, 0.0), {dim_text(note, 13.0)} }
+            }
+        }
+    }
+}
+
 fn edit_customize(ctx: &Ctx, change: impl FnOnce(&mut daemon::CustomizeSettings)) {
     ctx.edit(
         |p| change(&mut p.customize),
@@ -567,7 +621,7 @@ fn Customize() -> Element {
             {dim_text("These settings need global shortcuts. Enable them under Settings > App.", 13.0)}
         }
     };
-    let mut cards = vec![function_keys, trackpad, gaming];
+    let mut cards = vec![rsx! { GpuModeCard {} }, function_keys, trackpad, gaming];
     if !enabled {
         cards.insert(0, note);
     }
