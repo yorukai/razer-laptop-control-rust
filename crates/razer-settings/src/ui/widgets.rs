@@ -5,7 +5,7 @@ use std::rc::Rc;
 use ferroui_base::layout::{HorizontalAlignment, Orientation, VerticalAlignment};
 use ferroui_base::media::FontWeight;
 use ferroui_controls::primitives::{RangeBase, ToggleButton};
-use ferroui_controls::{Slider, ToggleSwitch};
+use ferroui_controls::{PlacementMode, Slider, ToggleSwitch};
 use ferroui_view::prelude::*;
 
 use super::theme::*;
@@ -23,12 +23,32 @@ pub fn body_text(text: impl Into<String>) -> Element {
     rsx! { TextBlock { text: text.into(), font_size: 15.0, foreground: TEXT, text_wrapping: ferroui_base::media::TextWrapping::Wrap } }
 }
 
-/// The near-black rounded card every page puts its content on.
+/// The near-black rounded card every page puts its content on. A non-empty `tip` adds the
+/// round "?" in the top-right corner that shows it as a tooltip.
 #[component]
-pub fn Card(width: f64, children: Element) -> Element {
+pub fn Card(width: f64, tip: &'static str, children: Element) -> Element {
     rsx! {
-        Border { background: CARD, corner_radius: 4.0, padding: (36.0, 30.0), width: width, margin: (0.0, 0.0, 0.0, 16.0), horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Top,
-            StackPanel { {children} }
+        Border { background: CARD, corner_radius: 4.0, width: width, margin: (0.0, 0.0, 0.0, 16.0), horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Top,
+            Grid {
+                Border { padding: (36.0, 30.0),
+                    StackPanel { {children} }
+                }
+                if !tip.is_empty() {
+                    {help_icon(tip)}
+                }
+            }
+        }
+    }
+}
+
+/// The "?" badge of a card; hovering it shows `tip`.
+fn help_icon(tip: &'static str) -> Element {
+    rsx! {
+        Border { horizontal_alignment: HorizontalAlignment::Right, vertical_alignment: VerticalAlignment::Top, margin: (0.0, 10.0, 12.0, 0.0), background: TRANSPARENT,
+            ToolTip.tip: Some(Rc::new(tip.to_string()) as ferroui_base::BoxedValue),
+            ToolTip.show_delay: 0, ToolTip.placement: PlacementMode::BottomEdgeAlignedRight,
+            ToolTip.vertical_offset: 4.0,
+            {super::icons::icon(&super::icons::help(), "#9A9A9A", 16.0)}
         }
     }
 }
@@ -85,7 +105,37 @@ pub fn segmented(
         })
         .collect();
     rsx! {
-        Border { border_brush: BORDER, border_thickness: 1.0, corner_radius: 18.0, padding: 3.0, horizontal_alignment: HorizontalAlignment::Left,
+        Border { class: "hoverable", border_thickness: 1.0, corner_radius: 18.0, padding: 3.0, horizontal_alignment: HorizontalAlignment::Left,
+            StackPanel { orientation: Orientation::Horizontal, spacing: 6.0,
+                {items}
+            }
+        }
+    }
+}
+
+/// A pill of icon-only options.
+pub fn icon_segmented(
+    icons: ([String; 2], f64),
+    selected: usize,
+    on_select: impl Fn(usize) + 'static,
+) -> Element {
+    let on_select = Rc::new(on_select);
+    let (icons, icon_size) = icons;
+    let items: Vec<Element> = icons
+        .iter()
+        .enumerate()
+        .map(|(index, path)| {
+            let on_select = on_select.clone();
+            let on = index == selected;
+            rsx! {
+                Border { key: index, background: if on { accent() } else { TRANSPARENT }, corner_radius: 14.0, padding: (14.0, 8.0), cursor: hand(), on_tapped: move |_| on_select(index),
+                    {super::icons::icon(path, if on { "#000000" } else { TEXT }, icon_size)}
+                }
+            }
+        })
+        .collect();
+    rsx! {
+        Border { class: "hoverable", border_thickness: 1.0, corner_radius: 18.0, padding: 3.0, horizontal_alignment: HorizontalAlignment::Left,
             StackPanel { orientation: Orientation::Horizontal, spacing: 6.0,
                 {items}
             }
@@ -116,7 +166,7 @@ pub fn segmented_fill(
         })
         .collect();
     rsx! {
-        Border { border_brush: BORDER, border_thickness: 1.0, corner_radius: 18.0, padding: 3.0, width: width, horizontal_alignment: HorizontalAlignment::Left,
+        Border { class: "hoverable", border_thickness: 1.0, corner_radius: 18.0, padding: 3.0, width: width, horizontal_alignment: HorizontalAlignment::Left,
             StackPanel { orientation: Orientation::Horizontal,
                 {items}
             }
@@ -156,11 +206,14 @@ pub fn checkbox(
 ) -> Element {
     rsx! {
         Grid { column_definitions: "Auto,*", margin: (0.0, 6.0, 0.0, 6.0), background: TRANSPARENT, cursor: hand(), on_tapped: move |_| on_change(!checked),
-            Border { width: 22.0, height: 22.0, corner_radius: 3.0, background: if checked { accent() } else { FIELD }, border_brush: if checked { accent() } else { BORDER }, border_thickness: 1.0,
-                vertical_alignment: VerticalAlignment::Top, margin: (0.0, 0.0, 12.0, 0.0),
-                if checked {
+            if checked {
+                Border { width: 22.0, height: 22.0, corner_radius: 3.0, background: accent(), border_brush: accent(), border_thickness: 1.0,
+                    vertical_alignment: VerticalAlignment::Top, margin: (0.0, 0.0, 12.0, 0.0),
                     TextBlock { text: "✓", foreground: "#000000", font_size: 15.0, horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center }
                 }
+            } else {
+                Border { class: "hoverable", width: 22.0, height: 22.0, corner_radius: 3.0, background: FIELD, border_thickness: 1.0,
+                    vertical_alignment: VerticalAlignment::Top, margin: (0.0, 0.0, 12.0, 0.0) }
             }
             StackPanel { Grid.column: 1,
                 {body_text(label)}
@@ -170,12 +223,26 @@ pub fn checkbox(
     }
 }
 
-/// A text tab with a bottom line ("Plugged In" / "On Battery").
+/// A text tab. The selected one is open at the bottom, so it joins the card below the line.
 pub fn tab(label: &str, selected: bool, on_click: impl Fn() + 'static) -> Element {
     rsx! {
-        Border { background: if selected { BACKGROUND } else { CARD }, border_brush: if selected { accent() } else { BORDER }, border_thickness: if selected { (1.0, 1.0, 1.0, 0.0) } else { (1.0, 1.0, 1.0, 1.0) }, padding: (16.0, 9.0),
+        Border { background: if selected { CARD } else { BACKGROUND }, border_brush: if selected { TAB_BORDER } else { BORDER },
+            border_thickness: if selected { (1.0, 1.0, 1.0, 0.0) } else { (1.0, 1.0, 1.0, 1.0) },
+            padding: if selected { (16.0, 9.0, 16.0, 10.0) } else { (16.0, 9.0, 16.0, 9.0) },
             cursor: hand(), on_tapped: move |_| on_click(),
             TextBlock { text: label, foreground: if selected { accent() } else { TEXT }, font_size: 15.0 }
+        }
+    }
+}
+
+const TAB_BORDER: &str = "#BDBDBD";
+
+/// Tabs sitting on a one pixel line that the selected tab covers.
+fn tab_strip(tabs: Element) -> Element {
+    rsx! {
+        Grid { margin: (0.0, 18.0, 0.0, 18.0),
+            Border { height: 1.0, background: BORDER, vertical_alignment: VerticalAlignment::Bottom }
+            {tabs}
         }
     }
 }
@@ -189,39 +256,39 @@ pub fn linked_ac_tabs(
 ) -> Element {
     let on_select = Rc::new(on_select);
     let (a, b) = (on_select.clone(), on_select);
-    let link_color = if linked { accent() } else { TEXT };
-    rsx! {
-        Border { border_brush: BORDER, border_thickness: (0.0, 0.0, 0.0, 1.0), margin: (0.0, 18.0, 0.0, 18.0),
-            Grid { column_definitions: "*,Auto",
-                StackPanel { orientation: Orientation::Horizontal,
-                    if linked {
-                        {tab("Plugged In + On Battery", true, || {})}
-                    } else {
-                        {tab("Plugged In", plugged, move || a(true))}
-                        {tab("On Battery", !plugged, move || b(false))}
-                    }
-                }
-                Border { Grid.column: 1, padding: (10.0, 6.0), cursor: hand(), background: TRANSPARENT,
-                    vertical_alignment: VerticalAlignment::Center, on_tapped: move |_| on_link(),
-                    {super::icons::icon(&super::icons::link(), link_color, 22.0)}
+    let glyph = if linked {
+        super::icons::link_btn()
+    } else {
+        super::icons::unlink_btn()
+    };
+    tab_strip(rsx! {
+        Grid { column_definitions: "Auto,*",
+            StackPanel { orientation: Orientation::Horizontal,
+                if linked {
+                    {tab("Plugged In + On Battery", true, || {})}
+                } else {
+                    {tab("Plugged In", plugged, move || a(true))}
+                    {tab("On Battery", !plugged, move || b(false))}
                 }
             }
+            Border { Grid.column: 1, padding: (10.0, 6.0), cursor: hand(), background: TRANSPARENT, horizontal_alignment: HorizontalAlignment::Left,
+                vertical_alignment: VerticalAlignment::Center, on_tapped: move |_| on_link(),
+                {super::icons::icon(&glyph, TEXT, 18.0)}
+            }
         }
-    }
+    })
 }
 
 /// Plugged in / on battery tabs above a thin line.
 pub fn ac_tabs(plugged: bool, on_select: impl Fn(bool) + 'static) -> Element {
     let on_select = Rc::new(on_select);
     let (a, b) = (on_select.clone(), on_select);
-    rsx! {
-        Border { border_brush: BORDER, border_thickness: (0.0, 0.0, 0.0, 1.0), margin: (0.0, 18.0, 0.0, 18.0),
-            StackPanel { orientation: Orientation::Horizontal,
-                {tab("Plugged In", plugged, move || a(true))}
-                {tab("On Battery", !plugged, move || b(false))}
-            }
+    tab_strip(rsx! {
+        StackPanel { orientation: Orientation::Horizontal,
+            {tab("Plugged In", plugged, move || a(true))}
+            {tab("On Battery", !plugged, move || b(false))}
         }
-    }
+    })
 }
 
 /// A selectable card with a glyph above a label (Balanced, Silent, ...).

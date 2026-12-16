@@ -157,6 +157,7 @@ pub enum Page {
     Performance,
     Lighting,
     Battery,
+    Display,
     Customize,
     CoolingPad,
     SettingsApp,
@@ -168,7 +169,7 @@ impl Page {
     fn is_system(self) -> bool {
         matches!(
             self,
-            Page::Performance | Page::Lighting | Page::Battery | Page::Customize
+            Page::Performance | Page::Lighting | Page::Battery | Page::Display | Page::Customize
         )
     }
 
@@ -494,6 +495,7 @@ fn start_page() -> Page {
     match std::env::var("RAZER_SETTINGS_PAGE").as_deref() {
         Ok("lighting") => Page::Lighting,
         Ok("battery") => Page::Battery,
+        Ok("display") => Page::Display,
         Ok("customize") => Page::Customize,
         Ok("pad") => Page::CoolingPad,
         Ok("settings") => Page::SettingsApp,
@@ -834,6 +836,15 @@ fn ProfileBar() -> Element {
 
     let mut nav: Vec<Element> = Vec::new();
     if page.is_system() {
+        if ctx.device.get().has_global_shortcuts {
+            nav.push(nav_pill(
+                &ctx,
+                "CUSTOMIZE",
+                page == Page::Customize,
+                Page::Customize,
+                None,
+            ));
+        }
         nav.push(nav_pill(
             &ctx,
             "PERFORMANCE",
@@ -843,9 +854,9 @@ fn ProfileBar() -> Element {
         ));
         nav.push(nav_pill(
             &ctx,
-            "LIGHTING",
-            page == Page::Lighting,
-            Page::Lighting,
+            "DISPLAY",
+            page == Page::Display,
+            Page::Display,
             None,
         ));
         if ctx.device.get().has_battery_optimizer {
@@ -857,15 +868,13 @@ fn ProfileBar() -> Element {
                 None,
             ));
         }
-        if ctx.device.get().has_global_shortcuts {
-            nav.push(nav_pill(
-                &ctx,
-                "CUSTOMIZE",
-                page == Page::Customize,
-                Page::Customize,
-                None,
-            ));
-        }
+        nav.push(nav_pill(
+            &ctx,
+            "LIGHTING",
+            page == Page::Lighting,
+            Page::Lighting,
+            None,
+        ));
     } else if page.is_settings() {
         nav.push(nav_pill(
             &ctx,
@@ -907,7 +916,7 @@ fn ProfileBar() -> Element {
         }
     } else {
         rsx! {
-            ComboBox { min_width: 200.0, selected_index: selected,
+            ComboBox { key: names.join("\u{1f}"), min_width: 200.0, selected_index: selected,
                 on_changed(SelectingItemsControl::selected_index_property(), move |index: &i32| {
                     if let Some(name) = select_names.get(*index as usize) {
                         if *name != select_ctx.store.get_untracked().active {
@@ -925,11 +934,12 @@ fn ProfileBar() -> Element {
             StackPanel {
                 {menu_item(MENU_ADD, "Add", true, hover, move || {
                     menu_open.set(false);
+                    let mut name = String::new();
                     add_ctx.store.update(|s| {
-                        s.add(Profile::from_daemon(&crate::profiles::default_profile_name()));
+                        name = s.add(Profile::from_daemon(&crate::profiles::default_profile_name()));
                         let _ = s.save();
                     });
-                    crate::tray::refresh();
+                    add_ctx.activate(&name);
                 })}
                 {menu_separator()}
                 {menu_item(MENU_RENAME, "Rename", true, hover, move || {
@@ -977,12 +987,13 @@ fn ProfileBar() -> Element {
                     {selector}
                     Grid {
                         Border { padding: (12.0, 6.0), background: TRANSPARENT, cursor: hand(), on_tapped: move |_| menu_open.update(|o| *o = !*o),
+                            border_brush: if menu_open.get() { accent() } else { TRANSPARENT }, border_thickness: 1.0,
                             TextBlock { text: "•••", font_size: 18.0, foreground: TEXT }
                         }
-                        Popup { placement: PlacementMode::Bottom, is_open: menu_open.two_way(), is_light_dismiss_enabled: true,
+                        Popup { placement: PlacementMode::BottomEdgeAlignedLeft, is_open: menu_open.two_way(), is_light_dismiss_enabled: true,
                             {menu}
                         }
-                        Popup { placement: PlacementMode::Bottom, is_open: delete_open.two_way(), is_light_dismiss_enabled: true,
+                        Popup { placement: PlacementMode::BottomEdgeAlignedLeft, is_open: delete_open.two_way(), is_light_dismiss_enabled: true,
                             {delete_popup}
                         }
                     }

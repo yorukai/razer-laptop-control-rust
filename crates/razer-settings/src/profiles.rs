@@ -248,12 +248,16 @@ impl EffectKind {
         matches!(self, EffectKind::Reactive | EffectKind::Starlight)
     }
 
-    /// The labels of the direction options: the default direction, then the reversed one.
-    pub fn directions(self) -> Option<[&'static str; 2]> {
+    /// The icons of the direction options: the default direction, then the reversed one.
+    pub fn direction_icons(self) -> Option<([String; 2], f64)> {
+        use crate::ui::icons::{
+            direction_ccw, direction_cw, direction_inward, direction_left, direction_outward,
+            direction_right,
+        };
         match self {
-            EffectKind::Tidal => Some(["Inside out", "Outside in"]),
-            EffectKind::Wave => Some(["Right", "Left"]),
-            EffectKind::Wheel => Some(["Clockwise", "Counter Clockwise"]),
+            EffectKind::Tidal => Some(([direction_outward(), direction_inward()], 22.0)),
+            EffectKind::Wave => Some(([direction_right(), direction_left()], 22.0)),
+            EffectKind::Wheel => Some(([direction_cw(), direction_ccw()], 22.0)),
             _ => None,
         }
     }

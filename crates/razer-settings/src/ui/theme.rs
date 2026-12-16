@@ -3,9 +3,12 @@
 use std::rc::Rc;
 
 use ferroui_base::media::Color;
-use ferroui_base::styling::IStyle;
 use ferroui_base::styling::ThemeVariant;
+use ferroui_base::styling::{IStyle, Styles};
+use ferroui_base::Ref;
+use ferroui_controls::primitives::TemplatedControl;
 use ferroui_themes_fluent::{ColorPaletteResources, FluentTheme};
+use ferroui_view::style;
 
 pub const BACKGROUND: &str = "#222222";
 pub const TOP_BAR: &str = "#000000";
@@ -28,6 +31,7 @@ pub const DEFAULT_ACCENT: [u8; 3] = [0x44, 0xD6, 0x2C];
 thread_local! {
     static ACCENT: std::cell::Cell<(&'static str, &'static str)> = const { std::cell::Cell::new(("#44D62C", "#2E8F1E")) };
     static PALETTE: std::cell::RefCell<Option<ferroui_base::Ref<ColorPaletteResources>>> = const { std::cell::RefCell::new(None) };
+    static HOVER: std::cell::RefCell<Option<Ref<Styles>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The primary color of the app.
@@ -50,6 +54,53 @@ pub fn set_accent(rgb: [u8; 3]) {
             palette.set_accent(color(main));
         }
     });
+    HOVER.with(|h| {
+        if let Some(styles) = h.borrow().as_ref() {
+            fill_hover_styles(styles);
+        }
+    });
+}
+
+/// Border of a hovered input field, check box or segmented control; the Border sets the `hoverable` class.
+fn fill_hover_styles(styles: &Ref<Styles>) {
+    const RING: &str = "#A8A8A8";
+    let accent = accent();
+    styles.clear();
+    styles.add(
+        style("Border.hoverable")
+            .set(ferroui_controls::Border::border_brush_property(), BORDER)
+            .nested(
+                style("^:pointerover")
+                    .set(ferroui_controls::Border::border_brush_property(), accent),
+            )
+            .build(),
+    );
+    styles.add(
+        style("ComboBox:pointerover")
+            .set(TemplatedControl::border_brush_property(), accent)
+            .build(),
+    );
+    styles.add(
+        style("TextBox:pointerover")
+            .set(TemplatedControl::border_brush_property(), accent)
+            .build(),
+    );
+    for state in [":pointerover", ":pressed"] {
+        styles.add(
+            style(&format!("Slider{state} /template/ Thumb"))
+                .set(TemplatedControl::border_brush_property(), RING)
+                .set(TemplatedControl::border_thickness_property(), 2.0)
+                .build(),
+        );
+    }
+}
+
+/// Styles for the hover look of inputs, kept up to date when the primary color changes.
+pub fn hover_styles() -> Rc<dyn IStyle> {
+    let styles = Styles::new();
+    fill_hover_styles(&styles);
+    HOVER.with(|h| *h.borrow_mut() = Some(styles.clone()));
+    ferroui_base::styling::styles_as_style(&styles)
 }
 
 fn color(hex: &str) -> Color {

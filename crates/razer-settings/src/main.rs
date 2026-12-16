@@ -63,6 +63,7 @@ fn launch(view: impl FnOnce() -> Element + 'static) {
     builder.start(
         move |app, _| {
             app.styles().add(ui::theme::app_theme());
+            app.styles().add(ui::theme::hover_styles());
             let window = ferroui_view::mount_window(view);
             ferroui_view::hot::watch();
             #[cfg(debug_assertions)]

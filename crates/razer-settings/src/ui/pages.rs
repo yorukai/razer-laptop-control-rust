@@ -56,6 +56,7 @@ pub fn PageHost() -> Element {
         Page::Performance => rsx! { Performance {} },
         Page::Lighting => rsx! { Lighting {} },
         Page::Battery => rsx! { Battery {} },
+        Page::Display => rsx! { Display {} },
         Page::Customize => rsx! { Customize {} },
         Page::CoolingPad => rsx! { CoolingPad {} },
         Page::SettingsApp => rsx! { SettingsApp {} },
@@ -147,7 +148,7 @@ fn Performance() -> Element {
     };
 
     let modes = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "Select from a set of modes that adjust the system's performance, fan speed, and power usage to optimize for different tasks.",
             {heading_with_hint("Performance Modes", shortcuts_enabled.then_some(("FN", "P")))}
             {ac_tabs(plugged, move |on| tabs_ctx.plugged.set(on))}
             if balanced_only {
@@ -176,7 +177,7 @@ fn Performance() -> Element {
     // next to the modes when the window is wide enough.
     let fan = if fan_available || mode == POWER_MODE_CUSTOM {
         Some(rsx! {
-            Card { width: WIDTH,
+            Card { width: WIDTH, tip: "",
                 {section_title(if fan_available { "Fan & Boost" } else { "Boost" })}
                 if fan_available {
                     StackPanel { margin: (0.0, 10.0, 0.0, 0.0),
@@ -309,7 +310,7 @@ fn Lighting() -> Element {
     let logos: Vec<String> = LOGO_STATES.iter().map(|s| s.to_string()).collect();
 
     let system = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "Adjust the brightness of your device's lighting.",
             {section_title("System Lighting")}
                 {linked_ac_tabs(plugged, linked, move |v| tabs_ctx.plugged.set(v), move || {
                     let plugged = link_ctx.plugged.get_untracked();
@@ -362,41 +363,59 @@ fn Lighting() -> Element {
         }
     };
     let keyboard = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "Customize your device's lighting effect from a list of presets.",
             {section_title("Effects")}
             StackPanel { spacing: 16.0, margin: (0.0, 16.0, 0.0, 0.0),
-                    {setting_row("Effect", combo(selected, effects, move |i| {
+                    {sized_combo(180.0, selected, effects, move |i| {
                         let Some(kind) = EffectKind::ALL.get(i).copied() else { return };
                         if effect_ctx.store.get_untracked().active_profile().keyboard.effect == kind { return; }
                         effect_ctx.edit(|p| p.keyboard.effect = kind, |p| p.keyboard.apply());
-                    }))}
-                    if keyboard.effect.uses_color() && !random {
-                        {setting_row(if keyboard.effect.uses_second_color() { "Color 1" } else { "Color" }, rsx! { ColorField { target: ColorTarget::Keyboard1 } })}
-                    }
-                    if keyboard.effect.uses_second_color() && !random {
-                        {setting_row("Color 2", rsx! { ColorField { target: ColorTarget::Keyboard2 } })}
-                    }
-                    if keyboard.effect.uses_random() {
-                        {checkbox("Random color", None, keyboard.random_color, move |on| {
-                            random_ctx.edit(|p| p.keyboard.random_color = on, |p| p.keyboard.apply());
-                        })}
+                    })}
+                    if keyboard.effect.uses_color() {
+                        StackPanel { orientation: Orientation::Horizontal, spacing: 24.0,
+                            StackPanel { spacing: 6.0,
+                                {body_text(if keyboard.effect.uses_second_color() { "Color 1" } else { "Color" })}
+                                ColorField { target: ColorTarget::Keyboard1, enabled: !random }
+                            }
+                            if keyboard.effect.uses_second_color() {
+                                StackPanel { spacing: 6.0,
+                                    {body_text("Color 2")}
+                                    ColorField { target: ColorTarget::Keyboard2, enabled: !random }
+                                }
+                            }
+                            if keyboard.effect.uses_random() {
+                                Border { vertical_alignment: VerticalAlignment::Bottom, margin: (0.0, 0.0, 0.0, 2.0),
+                                    {checkbox("Random color", None, keyboard.random_color, move |on| {
+                                        random_ctx.edit(|p| p.keyboard.random_color = on, |p| p.keyboard.apply());
+                                    })}
+                                }
+                            }
+                        }
                     }
                     if keyboard.effect.uses_duration() {
-                        {setting_row("Duration", rsx! {
-                            Grid { column_definitions: "*,Auto", column_spacing: 10.0,
+                        StackPanel { spacing: 6.0,
+                            {body_text("Duration")}
+                            Border { width: 300.0, horizontal_alignment: HorizontalAlignment::Left,
                                 {int_slider(i32::from(duration), i32::from(EFFECT_DURATION_RANGE.0), i32::from(EFFECT_DURATION_RANGE.1), 1, true, move |value| {
                                     let value = value as u8;
                                     if duration_ctx.store.get_untracked().active_profile().keyboard.duration == value { return; }
                                     duration_ctx.edit(|p| p.keyboard.duration = value, |p| p.keyboard.apply());
                                 })}
-                                TextBlock { Grid.column: 1, text: format!("{:.1}s", f64::from(duration) / 10.0), foreground: TEXT, vertical_alignment: VerticalAlignment::Center }
                             }
-                        })}
+                            Grid { width: 300.0, column_definitions: "*,*,*", horizontal_alignment: HorizontalAlignment::Left,
+                                TextBlock { text: "SHORT", font_size: 12.0, foreground: TEXT_DIM, horizontal_alignment: HorizontalAlignment::Left }
+                                TextBlock { Grid.column: 1, text: "MEDIUM", font_size: 12.0, foreground: TEXT_DIM, horizontal_alignment: HorizontalAlignment::Center }
+                                TextBlock { Grid.column: 2, text: "LONG", font_size: 12.0, foreground: TEXT_DIM, horizontal_alignment: HorizontalAlignment::Right }
+                            }
+                        }
                     }
-                    if let Some(labels) = keyboard.effect.directions() {
-                        {setting_row("Direction", segmented(&labels, usize::from(keyboard.reverse), move |index| {
-                            direction_ctx.edit(|p| p.keyboard.reverse = index == 1, |p| p.keyboard.apply());
-                        }))}
+                    if let Some(icons) = keyboard.effect.direction_icons() {
+                        StackPanel { spacing: 6.0,
+                            {body_text("Direction")}
+                            {icon_segmented(icons, usize::from(keyboard.reverse), move |index| {
+                                direction_ctx.edit(|p| p.keyboard.reverse = index == 1, |p| p.keyboard.apply());
+                            })}
+                        }
                     }
                     if let Some(note) = keyboard.effect.note() {
                         {dim_text(note, 13.0)}
@@ -452,14 +471,14 @@ fn Battery() -> Element {
 
     let status = rsx! { BatteryStatusCard {} };
     let optimizer = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "Extend the health of your battery by limiting the maximum charging capacity to 80% or less.\n\nSet a maximum battery charge level from 50-80%. A lower charge limit will prolong battery life but requires more frequent charging.",
             {toggle_title("Battery Health Optimizer", battery.health_optimizer, true, move |on| {
                 if switch_ctx.store.get_untracked().active_profile().battery.health_optimizer == on { return; }
                 switch_ctx.edit(|p| p.battery.health_optimizer = on, |p| p.apply_battery());
             })}
             Border { margin: (0.0, 14.0, 0.0, 14.0), {body_text("Battery will stop charging when it has reached the limit (%).")} }
             StackPanel { orientation: Orientation::Horizontal, spacing: 10.0,
-                {sized_combo(110.0, selected, items, move |i| apply(&combo_ctx, THRESHOLDS[i]))}
+                {sized_combo(66.0, selected, items, move |i| apply(&combo_ctx, THRESHOLDS[i]))}
                 TextBlock { text: "%", foreground: TEXT, vertical_alignment: VerticalAlignment::Center }
             }
             Grid { column_definitions: "50*,30*,20*", margin: (0.0, 30.0, 0.0, 0.0),
@@ -500,6 +519,11 @@ fn Battery() -> Element {
 }
 
 #[component(rerender)]
+fn Display() -> Element {
+    card_grid(vec![rsx! { GpuModeCard {} }])
+}
+
+#[component(rerender)]
 fn GpuModeCard() -> Element {
     let ctx = use_context::<Ctx>().expect("context");
     let backend = use_hook(Backend::detect);
@@ -537,7 +561,7 @@ fn GpuModeCard() -> Element {
         None => "Install supergfxctl or EnvyControl to switch the GPU mode.".into(),
     };
     rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "Switch between NVIDIA® Optimus™ or Dedicated GPU only mode.\n\nThe NVIDIA® Optimus™ GPU mode seamlessly switches between integrated and dedicated GPU depending on which apps you're using.\nDedicated GPU only mode disables the integrated GPU and renders everything directly through the dedicated GPU.",
             {section_title("GPU Mode")}
             Border { margin: (0.0, 12.0, 0.0, 0.0), is_enabled: backend.is_some(), opacity: if backend.is_some() { 1.0 } else { 0.5 },
                 StackPanel {
@@ -573,7 +597,7 @@ fn Customize() -> Element {
     let f4_ctx = ctx.clone();
 
     let function_keys = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "Function Key settings for your device.",
             {section_title("Function Key Primary")}
             StackPanel { margin: (0.0, 12.0, 0.0, 0.0),
                 {radio("Function keys", "F1-F12 are the function keys, FN+F1-F12 are the multimedia keys.", !settings.media_keys_primary, move || {
@@ -586,7 +610,7 @@ fn Customize() -> Element {
         }
     };
     let trackpad = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "Trackpad properties for your device.",
             Grid { column_definitions: "*,Auto",
                 {toggle_title("Trackpad", settings.trackpad_enabled, enabled, move |on| {
                     edit_customize(&pad_ctx, |c| c.trackpad_enabled = on);
@@ -596,7 +620,7 @@ fn Customize() -> Element {
         }
     };
     let gaming = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "Gaming Mode disables the Windows key and/or other common keyboard shortcuts to prevent accidental usage.",
             {toggle_title("Gaming Mode", settings.gaming_mode, enabled, move |on| {
                 edit_customize(&game_ctx, |c| c.gaming_mode = on);
             })}
@@ -621,7 +645,7 @@ fn Customize() -> Element {
             {dim_text("These settings need global shortcuts. Enable them under Settings > App.", 13.0)}
         }
     };
-    let mut cards = vec![rsx! { GpuModeCard {} }, function_keys, trackpad, gaming];
+    let mut cards = vec![function_keys, trackpad, gaming];
     if !enabled {
         cards.insert(0, note);
     }
@@ -676,7 +700,7 @@ fn BatteryStatusCard() -> Element {
     });
 
     rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "",
             {section_title("Battery Status")}
             Grid { column_definitions: "Auto,*", margin: (0.0, 16.0, 0.0, 0.0),
                 TextBlock { text: format!("{}%", status.percentage), font_size: 34.0, foreground: TEXT,
@@ -721,7 +745,7 @@ fn CoolingPad() -> Element {
 
     let fan = rsx! { PadFanCard {} };
     let lighting = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "",
             {section_title("Cooling Pad Lighting")}
             StackPanel { spacing: 16.0, margin: (0.0, 16.0, 0.0, 0.0),
                 {setting_row("Effect", combo(selected, labels, move |i| {
@@ -730,7 +754,7 @@ fn CoolingPad() -> Element {
                     effect_ctx.edit(|p| p.cooling_pad.effect = key.to_string(), |p| daemon::set_cooling_pad_effect(&p.cooling_pad.effect, p.cooling_pad.effect_params()));
                 }))}
                 if matches!(settings.effect.as_str(), "static" | "breathing") {
-                    {setting_row("Color", rsx! { ColorField { target: ColorTarget::Pad } })}
+                    {setting_row("Color", rsx! { ColorField { target: ColorTarget::Pad, enabled: true } })}
                 }
             }
         }
@@ -751,7 +775,7 @@ fn SettingsApp() -> Element {
     let shortcut_error = ctx.shortcut_error.get();
 
     let autolaunch = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "",
             {section_title("Auto-Launch")}
             Border { margin: (0.0, 12.0, 0.0, 0.0),
                 {checkbox("Start BladeControl when I log in", None, autostart.get(), move |on| {
@@ -761,12 +785,12 @@ fn SettingsApp() -> Element {
         }
     };
     let appearance = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "",
             {section_title("Appearance")}
                 StackPanel { spacing: 12.0, margin: (0.0, 16.0, 0.0, 0.0),
                     {setting_row("Primary color", rsx! {
                         StackPanel { orientation: Orientation::Horizontal, spacing: 4.0,
-                            ColorField { target: ColorTarget::Accent }
+                            ColorField { target: ColorTarget::Accent, enabled: true }
                             Border { padding: (10.0, 4.0), background: TRANSPARENT, cursor: hand(), vertical_alignment: VerticalAlignment::Center,
                                 on_tapped: move |_| reset_accent_ctx.settings.update(|s| {
                                     theme::set_accent(theme::DEFAULT_ACCENT);
@@ -781,7 +805,7 @@ fn SettingsApp() -> Element {
         }
     };
     let shortcuts = rsx! {
-            Card { width: WIDTH,
+            Card { width: WIDTH, tip: "",
                 {section_title("Global shortcuts")}
                     StackPanel { margin: (0.0, 12.0, 0.0, 0.0), spacing: 8.0,
                         {checkbox("Enable FN shortcuts", Some("FN+P cycles performance modes, FN+F cycles the cooling pad fan presets, FN+T disables or enables the built-in touchpad and FN+B lets the battery charge fully once (with the Battery Health Optimizer on). While enabled, the keyboard runs in driver mode, so holding FN also lights R, T and P, F with the cooling pad connected and B with the Battery Health Optimizer on. The Razer keyboard is grabbed while enabled; other keys are passed through."), app.global_shortcuts, move |on| {
@@ -825,7 +849,7 @@ fn SettingsApp() -> Element {
         }
     };
     let performance = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "",
             {section_title("Performance")}
             Border { margin: (0.0, 12.0, 0.0, 0.0),
                 {checkbox("Always show HyperBoost", Some("Offer HyperBoost even when no cooling pad is connected."), app.always_show_hyperboost, move |on| {
@@ -835,7 +859,7 @@ fn SettingsApp() -> Element {
         }
     };
     let profile = rsx! {
-        Card { width: WIDTH,
+        Card { width: WIDTH, tip: "",
             {section_title("Profile")}
             StackPanel { spacing: 12.0, margin: (0.0, 12.0, 0.0, 0.0),
                 {dim_text("Writes every setting of the active profile to the daemon again.", 14.0)}
@@ -859,7 +883,7 @@ fn SettingsApp() -> Element {
 fn SettingsGeneral() -> Element {
     rsx! {
         StackPanel {
-            Card { width: WIDTH,
+            Card { width: WIDTH, tip: "",
                 {section_title("About")}
                 StackPanel { spacing: 8.0, margin: (0.0, 16.0, 0.0, 0.0),
                     TextBlock { text: "BLADECONTROL", font_size: 20.0, foreground: TEXT }
@@ -1010,7 +1034,7 @@ fn SettingsStatus() -> Element {
 
     rsx! {
         StackPanel {
-            Card { width: WIDTH,
+            Card { width: WIDTH, tip: "",
                 Grid { column_definitions: "*,Auto",
                     {section_title("System Status")}
                     Border { Grid.column: 1, {flat_button("Check again", false, true, status::refresh)} }

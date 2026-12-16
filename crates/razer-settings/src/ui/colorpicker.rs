@@ -142,7 +142,7 @@ const HIT_COLS: usize = 32;
 const HIT_ROWS: usize = 17;
 
 #[component(rerender)]
-pub fn ColorField(target: ColorTarget) -> Element {
+pub fn ColorField(target: ColorTarget, enabled: bool) -> Element {
     let ctx = use_context::<Ctx>().expect("context");
     let open = use_signal(|| std::env::var("RAZER_OPEN_PICKER").is_ok_and(|v| !v.is_empty()));
     let creating = use_signal(|| false);
@@ -284,9 +284,15 @@ pub fn ColorField(target: ColorTarget) -> Element {
 
     rsx! {
         Grid { horizontal_alignment: HorizontalAlignment::Left,
-            Border { background: TRANSPARENT, border_brush: accent_dark(), border_thickness: 1.0, padding: 3.0, cursor: hand(), on_tapped: move |_| open.update(|o| *o = !*o),
+            Border { class: "hoverable", background: TRANSPARENT, border_thickness: 1.0, padding: 3.0, cursor: hand(), on_tapped: move |_| if enabled { open.update(|o| *o = !*o) },
                 StackPanel { orientation: Orientation::Horizontal, spacing: 12.0, background: TRANSPARENT,
-                    Border { background: current_hex.as_str(), width: 22.0, height: 22.0 }
+                    if enabled {
+                        Border { background: current_hex.as_str(), width: 22.0, height: 22.0 }
+                    } else {
+                        Border { background: "#FFFFFF", width: 22.0, height: 22.0,
+                            TextBlock { text: "╱", foreground: "#E03030", font_size: 24.0, horizontal_alignment: HorizontalAlignment::Center, vertical_alignment: VerticalAlignment::Center }
+                        }
+                    }
                     Border { margin: (0.0, 0.0, 6.0, 0.0), vertical_alignment: VerticalAlignment::Center, {super::icons::icon(&super::icons::chevron_up(), "#9A9A9A", 12.0)} }
                 }
             }
