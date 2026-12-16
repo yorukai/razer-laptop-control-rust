@@ -104,8 +104,9 @@ fn level_row(ctx: &Ctx, plugged: bool, cpu: bool, levels: &[&str], current: u8) 
 fn card_grid(cards: Vec<Element>) -> Element {
     let ctx = use_context::<Ctx>().expect("context");
     if ctx.wide.get() {
+        let rows = vec!["Auto"; cards.len().div_ceil(2)].join(",");
         rsx! {
-            Grid { column_definitions: "Auto,Auto", column_spacing: 24.0, horizontal_alignment: HorizontalAlignment::Center,
+            Grid { row_definitions: rows.as_str(), column_definitions: "Auto,Auto", column_spacing: 24.0, horizontal_alignment: HorizontalAlignment::Center,
                 for i in 0..cards.len() {
                     Border { Grid.row: (i / 2) as i32, Grid.column: (i % 2) as i32, {cards[i].clone()} }
                 }
