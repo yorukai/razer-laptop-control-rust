@@ -233,6 +233,20 @@ fn on_shortcut(shortcut: Shortcut) {
             }
             return;
         }
+        Shortcut::KeyboardBrightnessDown | Shortcut::KeyboardBrightnessUp => {
+            let current = i32::from(device.get_brightness(ac));
+            let step = if matches!(shortcut, Shortcut::KeyboardBrightnessUp) {
+                10
+            } else {
+                -10
+            };
+            let next = (current + step).clamp(0, 100);
+            let ok = device.set_brightness(ac, next as u8);
+            if ok {
+                notify::shortcut(format!("Keyboard brightness: {next}%"));
+            }
+            ok
+        }
         // These are handled by the input worker.
         Shortcut::Touchpad | Shortcut::Reserved => return,
     };

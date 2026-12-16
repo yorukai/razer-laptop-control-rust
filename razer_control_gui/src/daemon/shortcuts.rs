@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -18,6 +18,7 @@ const RAZER_VENDOR: u16 = 0x1532;
 const BLADE_16_2024_PRODUCT: u16 = 0x02b7;
 const FN_REPORT_ID: u8 = 0x04;
 const FN_DOWN_VALUE: u8 = 0x0b;
+const KEY_RESERVED: u16 = 0;
 const EV_SYN: u16 = 0;
 const EV_KEY: u16 = 1;
 const SYN_REPORT: u16 = 0;
@@ -33,6 +34,8 @@ pub enum Shortcut {
     FullCharge,
     PadFan,
     Reserved,
+    KeyboardBrightnessDown,
+    KeyboardBrightnessUp,
 }
 
 #[repr(C)]
@@ -144,8 +147,9 @@ struct Worker {
     /// The grabbed built-in touchpad while FN+T has disabled it.
     disabled_touchpad: Option<File>,
     fn_down: bool,
-    down_shortcuts: HashSet<u16>,
     passed_keys: HashSet<u16>,
+    /// Keys held with FN that are sent as another key, by original code.
+    translated_keys: HashMap<u16, u16>,
     pending: Option<PendingKey>,
     deferred: Vec<InputEvent>,
 }
@@ -177,8 +181,8 @@ impl Worker {
             on_shortcut,
             disabled_touchpad: None,
             fn_down: false,
-            down_shortcuts: HashSet::new(),
             passed_keys: HashSet::new(),
+            translated_keys: HashMap::new(),
             pending: None,
             deferred: Vec::new(),
         })
@@ -257,7 +261,6 @@ impl Worker {
             let _ = self.write_key(key_event(code, 0));
             let _ = self.write_key(syn_event());
         }
-        self.down_shortcuts.clear();
         let _ = self.virtual_keyboard.flush();
         self.disabled_touchpad = None;
         let _ = set_grab(&self.keyboard, false);
@@ -335,11 +338,22 @@ impl Worker {
             return Ok(());
         }
 
-        if self.down_shortcuts.contains(&event.code) {
+        if let Some(&mapped) = self.translated_keys.get(&event.code) {
             if event.value == 0 {
-                self.down_shortcuts.remove(&event.code);
+                self.translated_keys.remove(&event.code);
             }
-            return Ok(());
+            if event.value == 2 {
+                if let Some(
+                    shortcut @ (Shortcut::KeyboardBrightnessDown | Shortcut::KeyboardBrightnessUp),
+                ) = shortcut_for_key(event.code)
+                {
+                    self.run_shortcut(shortcut)?;
+                }
+            }
+            return self.write_key(InputEvent {
+                code: mapped,
+                ..event
+            });
         }
         if self.passed_keys.contains(&event.code) {
             if event.value == 0 {
@@ -349,24 +363,22 @@ impl Worker {
             return Ok(());
         }
 
-        if let Some(shortcut) = shortcut_for_key(event.code) {
-            if event.value == 1 {
-                if self.fn_down {
-                    self.down_shortcuts.insert(event.code);
-                    self.run_shortcut(shortcut)?;
-                } else {
-                    self.pending = Some(PendingKey {
-                        code: event.code,
-                        press: event,
-                        release: None,
-                        deadline: Instant::now() + PENDING_SHORTCUT_TIMEOUT,
-                        fn_seen: false,
-                    });
-                }
+        if is_fn_combo_key(event.code) && event.value == 1 {
+            if !self.fn_down {
+                self.pending = Some(PendingKey {
+                    code: event.code,
+                    press: event,
+                    release: None,
+                    deadline: Instant::now() + PENDING_SHORTCUT_TIMEOUT,
+                    fn_seen: false,
+                });
                 return Ok(());
             }
-            if event.value == 2 && self.fn_down {
-                return Ok(());
+            if self.start_fn_combo(event.code)? {
+                return self.write_key(InputEvent {
+                    code: self.translated_keys[&event.code],
+                    ..event
+                });
             }
         }
 
@@ -385,30 +397,45 @@ impl Worker {
             return Ok(());
         }
         if let Some(pending) = self.pending.take() {
-            if pending.fn_seen || self.fn_down {
-                if pending.release.is_none() {
-                    self.down_shortcuts.insert(pending.code);
+            let mut press = pending.press;
+            if (pending.fn_seen || self.fn_down) && self.start_fn_combo(pending.code)? {
+                press.code = self.translated_keys[&pending.code];
+                if pending.release.is_some() {
+                    self.translated_keys.remove(&pending.code);
                 }
-                if let Some(shortcut) = shortcut_for_key(pending.code) {
-                    self.run_shortcut(shortcut)?;
-                }
-            } else {
-                if pending.release.is_none() {
-                    self.passed_keys.insert(pending.code);
-                }
-                self.write_key(pending.press)?;
+            }
+            // The original key is passed through unless it was translated.
+            let translated =
+                self.translated_keys.contains_key(&pending.code) || press.code != pending.code;
+            if pending.release.is_none() && !translated {
+                self.passed_keys.insert(pending.code);
+            }
+            self.write_key(press)?;
+            self.write_key(syn_event())?;
+            if let Some(mut release) = pending.release {
+                self.passed_keys.remove(&pending.code);
+                release.code = press.code;
+                self.write_key(release)?;
                 self.write_key(syn_event())?;
-                if let Some(release) = pending.release {
-                    self.passed_keys.remove(&pending.code);
-                    self.write_key(release)?;
-                    self.write_key(syn_event())?;
-                }
             }
         }
         for event in std::mem::take(&mut self.deferred) {
             self.handle_event(event)?;
         }
         Ok(())
+    }
+
+    /// Runs the FN shortcut for the key, or starts sending it as its FN media function.
+    /// Returns whether the key is now translated.
+    fn start_fn_combo(&mut self, code: u16) -> io::Result<bool> {
+        if let Some(shortcut) = shortcut_for_key(code) {
+            self.run_shortcut(shortcut)?;
+        }
+        if let Some(mapped) = fn_function_key(code) {
+            self.translated_keys.insert(code, mapped);
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     fn run_shortcut(&mut self, shortcut: Shortcut) -> io::Result<()> {
@@ -442,6 +469,9 @@ impl Worker {
     }
 
     fn write_key(&mut self, event: InputEvent) -> io::Result<()> {
+        if event.event_type == EV_KEY && event.code == KEY_RESERVED {
+            return Ok(());
+        }
         let bytes = unsafe {
             std::slice::from_raw_parts(
                 (&event as *const InputEvent).cast::<u8>(),
@@ -541,11 +571,41 @@ fn find_razer_keyboards() -> io::Result<Vec<File>> {
 
 fn shortcut_for_key(code: u16) -> Option<Shortcut> {
     match code {
-        25 => Some(Shortcut::Performance), // KEY_P
-        20 => Some(Shortcut::Touchpad),    // KEY_T
-        48 => Some(Shortcut::FullCharge),  // KEY_B
-        33 => Some(Shortcut::PadFan),      // KEY_F
-        19 => Some(Shortcut::Reserved),    // KEY_R
+        25 => Some(Shortcut::Performance),            // KEY_P
+        20 => Some(Shortcut::Touchpad),               // KEY_T
+        48 => Some(Shortcut::FullCharge),             // KEY_B
+        33 => Some(Shortcut::PadFan),                 // KEY_F
+        19 => Some(Shortcut::Reserved),               // KEY_R
+        68 => Some(Shortcut::KeyboardBrightnessDown), // F10
+        87 => Some(Shortcut::KeyboardBrightnessUp),   // F11
+        _ => None,
+    }
+}
+
+fn is_fn_combo_key(code: u16) -> bool {
+    shortcut_for_key(code).is_some() || fn_function_key(code).is_some()
+}
+
+/// The Razer Blade FN functions on the F row, Delete and the arrow keys.
+fn fn_function_key(code: u16) -> Option<u16> {
+    match code {
+        59 => Some(113), // F1: KEY_MUTE
+        60 => Some(114), // F2: KEY_VOLUMEDOWN
+        61 => Some(115), // F3: KEY_VOLUMEUP
+        62 => Some(227), // F4: KEY_SWITCHVIDEOMODE
+        63 => Some(165), // F5: KEY_PREVIOUSSONG
+        64 => Some(164), // F6: KEY_PLAYPAUSE
+        65 => Some(163), // F7: KEY_NEXTSONG
+        66 => Some(224), // F8: KEY_BRIGHTNESSDOWN
+        67 => Some(225), // F9: KEY_BRIGHTNESSUP
+        // F10 and F11 adjust the keyboard backlight in the daemon, so no key is sent.
+        68 | 87 => Some(KEY_RESERVED),
+        88 => Some(99),   // F12: KEY_SYSRQ (Print Screen)
+        111 => Some(110), // Delete: KEY_INSERT
+        103 => Some(104), // Up: KEY_PAGEUP
+        108 => Some(109), // Down: KEY_PAGEDOWN
+        105 => Some(102), // Left: KEY_HOME
+        106 => Some(107), // Right: KEY_END
         _ => None,
     }
 }
