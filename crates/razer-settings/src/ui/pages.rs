@@ -339,7 +339,7 @@ fn Lighting() -> Element {
                     })}
                 }
                 Border { margin: (0.0, 24.0, 0.0, 18.0),
-                    {badge_slider(i32::from(power.brightness), (0, 100), 5, "OFF", "BRIGHT", warn, move |value| {
+                    {badge_slider(i32::from(power.brightness), (0, 100), 1, "OFF", "BRIGHT", warn, move |value| {
                         let value = value as u8;
                         let plugged = slider_ctx.plugged.get_untracked();
                         if slider_ctx.store.get_untracked().active_profile().power(plugged).brightness == value { return; }
