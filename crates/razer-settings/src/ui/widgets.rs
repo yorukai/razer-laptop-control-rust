@@ -422,15 +422,21 @@ pub fn badge_slider(
     on_change: impl Fn(i32) + 'static,
 ) -> Element {
     const WIDTH: f64 = 520.0;
-    const BADGE: f64 = 44.0;
     const THUMB_SIZE: f64 = 20.0;
     let fraction = f64::from(value - min) / f64::from((max - min).max(1));
     // The outer panel is wider than the slider so that the badge never gets cut off at the ends.
-    let badge_left = 20.0 + THUMB_SIZE / 2.0 + fraction * (WIDTH - THUMB_SIZE) - BADGE / 2.0;
+    let label = if warn {
+        format!("{value}*")
+    } else {
+        value.to_string()
+    };
+    // Badge width follows its text: 16px of padding plus about 7.5px per character.
+    let badge_width = 16.0 + 7.5 * label.chars().count() as f64;
+    let thumb_center = 20.0 + THUMB_SIZE / 2.0 + fraction * (WIDTH - THUMB_SIZE);
     rsx! {
         StackPanel { width: WIDTH + 40.0, margin: (-20.0, 0.0, -20.0, 0.0), horizontal_alignment: HorizontalAlignment::Left,
-            Border { width: BADGE, margin: (badge_left, 0.0, 0.0, 4.0), horizontal_alignment: HorizontalAlignment::Left,
-                {value_badge(if warn { format!("{value}*") } else { value.to_string() })}
+            Border { margin: (thumb_center - badge_width / 2.0, 0.0, 0.0, 4.0), horizontal_alignment: HorizontalAlignment::Left,
+                {value_badge(label)}
             }
             StackPanel { width: WIDTH, margin: (20.0, 0.0, 0.0, 0.0), horizontal_alignment: HorizontalAlignment::Left,
             {int_slider(value, min, max, step, true, on_change)}
